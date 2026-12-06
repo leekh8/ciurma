@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { Table, ME, esc, cardHtml, seatsHtml, handHtml, promptText, topHtml, rankingHtml } from '../web/view.js';
 import { PHASE } from '../src/game.js';
 import { seeded, WILD } from '../src/cards.js';
-import { resolve, makeServer } from '../serve.mjs';
+import { resolve, makeServer } from '../server/static.mjs';
 
 // 봇 차례를 줄 세워 하나씩 돌린다 (setTimeout 대신)
 function queue() {
@@ -37,7 +37,7 @@ test('카드 그림: 13종 모두 있고 서로 다르다, 스크립트와 바�
   assert.equal(new Set(Object.values(ART)).size, 13);
   for (const k of keys) {
     const s = artSvg(k);
-    assert.match(s, /^<svg class="art" viewBox="0 0 48 48"/);
+    assert.match(s, /^<svg class="art" viewBox="0 0 60 60"/);
     assert.ok(!/script|href|url\(|on[a-z]+=/i.test(s), `${k} 에 스크립트나 주소`);
     assert.ok(cardHtml({ id: 1, rank: k }).includes('class="art"'), `${k} 카드에 그림`);
   }
@@ -207,4 +207,22 @@ test('GitHub Pages: 맨 위 index.html 이 web/ 로 넘기고, 매니페스트 �
 test('화면 전체를 끄는 scrollIntoView 를 쓰지 않는다 (휴대폰에서 손패가 밀린다)', async () => {
   const ui = await readFile(new URL('../web/ui.js', import.meta.url), 'utf8');
   assert.ok(!/\.scrollIntoView\(/.test(ui));
+});
+
+test('node serve.mjs 를 실제로 띄우면 화면과 healthz 가 열린다', async () => {
+  const { spawn } = await import('node:child_process');
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const child = spawn(process.execPath, ['serve.mjs', String(port)], { cwd: new URL('..', import.meta.url) });
+  try {
+    let ok = false;
+    for (let i = 0; i < 50 && !ok; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      try { ok = (await fetch(`http://127.0.0.1:${port}/healthz`)).status === 200; } catch { /* 아직 */ }
+    }
+    assert.ok(ok, '띄운 서버가 응답하지 않는다');
+    assert.equal(child.exitCode, null, '띄우자마자 끝났다');
+    assert.equal((await fetch(`http://127.0.0.1:${port}/web/`)).status, 200);
+  } finally {
+    child.kill();
+  }
 });

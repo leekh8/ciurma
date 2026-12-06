@@ -1,0 +1,21 @@
+# Render Blueprint: Ciurma 온라인 방
+# 단일 Web Service. Node 내장 모듈만 쓴다 (npm install 할 것이 없다).
+# 정적 화면(web/, src/)과 WebSocket(/ws)을 같은 포트에서 내준다.
+# 참고: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: ciurma
+    runtime: node
+    plan: free            # 15분 동안 아무도 없으면 잠든다. 처음 깨울 때 수십 초
+    region: singapore     # 한국에서 가까운 곳
+    branch: main
+    buildCommand: "true"  # 빌드할 것 없음
+    startCommand: node server/main.mjs
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"       # 내장 WebSocket 은 서버에서 안 쓰지만 검사(node --test)가 22 이상을 가정
+      # GitHub Pages 화면(https://leekh8.github.io/ciurma/)도 이 서버의 방에 붙게 한다
+      - key: ALLOW_ORIGINS
+        value: https://leekh8.github.io

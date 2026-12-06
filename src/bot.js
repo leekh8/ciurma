@@ -67,6 +67,12 @@ export function botStep(game) {
   if (id == null) return false;
   const p = game.players.get(id);
   if (!p || !p.bot) return false;
+  return actFor(game, id);
+}
+
+/** 그 사람 대신 봇 판단으로 한 번 둔다. 접속이 끊긴 사람 차례에 쓴다 */
+export function actFor(game, id) {
+  if (game.actor() !== id) return false;
   const v = game.view(id);
   if (game.phase === PHASE.REVOLT) game.declare(id, chooseRevolt(v));
   else if (game.phase === PHASE.TAX) game.giveBack(id, chooseGiveBack(v));

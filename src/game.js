@@ -1,7 +1,7 @@
 // 게임 상태 기계. 반란 -> 세금 -> 내기 -> 라운드 끝.
 // 화면은 view(id) 로만 본다. 남의 손패는 장수만 나간다.
 
-import { makeDeck, shuffle, readSet, beats, strongFirst, WILD, WILD_COUNT, CREW } from './cards.js';
+import { makeDeck, shuffle, readSet, beats, strongFirst, WILD, WILD_COUNT, CREW, topRankFor, deckSize } from './cards.js';
 
 export const PHASE = {
   REVOLT: 'revolt',
@@ -32,7 +32,7 @@ export class Game {
   /**
    * @param {{players: {id:string,name:string,bot?:boolean}[], rounds?: number, rng?: () => number}} o
    */
-  constructor({ players, rounds = 5, rng = Math.random }) {
+  constructor({ players, rounds = 5, rng = Math.random, strip = true }) {
     if (!Array.isArray(players) || players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) {
       throw new RuleError(`인원은 ${MIN_PLAYERS} ~ ${MAX_PLAYERS}명입니다`);
     }
@@ -42,6 +42,9 @@ export class Game {
     if (!Number.isSafeInteger(rounds) || rounds < 1 || rounds > 99) throw new RuleError('라운드는 1 ~ 99 입니다');
     this.players = new Map(players.map((p) => [p.id, { id: p.id, name: p.name, bot: !!p.bot, hand: [], score: 0 }]));
     this.rounds = rounds;
+    // 4, 5명이면 약한 서열을 빼고 한다 (cards.js topRankFor)
+    this.topRank = topRankFor(players.length, strip !== false);
+    this.deckSize = deckSize(this.topRank);
     this.rng = rng;
     this.round = 0;
     this.seats = [];
@@ -65,7 +68,7 @@ export class Game {
     this.tax = [];
     this.revoltBy = null;
     for (const p of this.players.values()) p.hand = [];
-    const deck = shuffle(makeDeck(), this.rng);
+    const deck = shuffle(makeDeck(this.topRank), this.rng);
     deck.forEach((c, i) => this.p(this.seats[i % this.seats.length]).hand.push(c));
     this.say(`${this.round}라운드 시작`);
     this.afterDeal();
@@ -249,6 +252,8 @@ export class Game {
       phase: this.phase,
       round: this.round,
       rounds: this.rounds,
+      topRank: this.topRank,
+      deckSize: this.deckSize,
       turn: this.turn,
       actor,
       me: id,

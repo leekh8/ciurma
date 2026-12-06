@@ -12,10 +12,26 @@ export const CREW = {
   13: '앵무새',
 };
 
-export function makeDeck() {
+/**
+ * 적은 인원 덱 줄이기 (선택 규칙). 영문 규칙서 정리본의 "Stripped Decks for Four or
+ * Five Players": 5명은 12 를 빼고 68장, 4명은 12 와 11 을 빼고 57장.
+ * 6명 이상은 80장 전부.
+ */
+export function topRankFor(players, strip = true) {
+  if (!strip) return MAX_RANK;
+  if (players <= 4) return MAX_RANK - 2;
+  if (players === 5) return MAX_RANK - 1;
+  return MAX_RANK;
+}
+
+export function deckSize(topRank = MAX_RANK) {
+  return (topRank * (topRank + 1)) / 2 + WILD_COUNT;
+}
+
+export function makeDeck(topRank = MAX_RANK) {
   const deck = [];
   let id = 0;
-  for (let r = 1; r <= MAX_RANK; r++) {
+  for (let r = 1; r <= topRank; r++) {
     for (let i = 0; i < r; i++) deck.push({ id: id++, rank: r });
   }
   for (let i = 0; i < WILD_COUNT; i++) deck.push({ id: id++, rank: WILD });

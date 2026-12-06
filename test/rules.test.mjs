@@ -72,15 +72,33 @@ test('묶음 판정', () => {
   assert.ok(beats({ rank: 12, count: 1 }, { rank: WILD, count: 1 }), '12 는 앵무새 혼자를 이긴다');
 });
 
-test('인원 4 ~ 8명, 자리마다 80/n 장, 앞자리가 1장 더', () => {
+test('인원 4 ~ 8명, 자리마다 덱/n 장, 앞자리가 1장 더', () => {
   assert.throws(() => new Game({ players: people(3) }), RuleError);
   assert.throws(() => new Game({ players: people(9) }), RuleError);
+  const SIZE = { 4: 57, 5: 68, 6: 80, 7: 80, 8: 80 };
   for (let n = 4; n <= 8; n++) {
     const g = new Game({ players: people(n), rng: seeded(n) });
+    assert.equal(g.deckSize, SIZE[n], `${n}명 덱`);
     const got = g.seats.map((id) => g.players.get(id).hand.length);
-    const want = g.seats.map((_, i) => Math.floor(80 / n) + (i < 80 % n ? 1 : 0));
+    const want = g.seats.map((_, i) => Math.floor(SIZE[n] / n) + (i < SIZE[n] % n ? 1 : 0));
     assert.deepEqual(got, want, `${n}명`);
   }
+});
+
+test('적은 인원 덱 줄이기: 5명은 12 를, 4명은 12 와 11 을 뺀다. 끄면 80장', () => {
+  const all = (g) => [...g.players.values()].flatMap((p) => p.hand.map((x) => x.rank));
+  const g5 = new Game({ players: people(5), rng: seeded(2) });
+  assert.equal(all(g5).filter((r) => r === 12).length, 0);
+  assert.equal(all(g5).filter((r) => r === 11).length, 11);
+  assert.equal(all(g5).filter((r) => r === WILD).length, 2);
+  const g4 = new Game({ players: people(4), rng: seeded(2) });
+  assert.equal(all(g4).filter((r) => r >= 11 && r <= 12).length, 0);
+  assert.equal(all(g4).length, 57);
+  const off = new Game({ players: people(4), rng: seeded(2), strip: false });
+  assert.equal(all(off).length, 80);
+  assert.equal(off.view('p0').deckSize, 80);
+  const g6 = new Game({ players: people(6), rng: seeded(2) });
+  assert.equal(all(g6).length, 80, '6명은 그대로');
 });
 
 test('입력 검사: 빈 id, 같은 id, 라운드 수', () => {
@@ -223,7 +241,7 @@ test('반란은 첫 라운드에는 없다', () => {
 test('view: 남의 카드가 안 나간다. 반란 단계에서 누가 정하는지도 안 나간다', () => {
   const g = round2([[9, 10, 11], [8, 12, 12], [7, 7, WILD, WILD], [5, 6, 6], [3, 4, 2]]);
   assert.equal(g.phase, PHASE.REVOLT);
-  const keys = ['phase', 'round', 'rounds', 'turn', 'actor', 'me', 'hand', 'top', 'seats', 'canRevolt', 'giveBack', 'log', 'ranking'];
+  const keys = ['phase', 'round', 'rounds', 'topRank', 'deckSize', 'turn', 'actor', 'me', 'hand', 'top', 'seats', 'canRevolt', 'giveBack', 'log', 'ranking'];
   for (const pid of ['p0', 'p1', 'p2', 'p3', 'p4']) {
     const v = g.view(pid);
     assert.deepEqual(Object.keys(v).sort(), keys.slice().sort());
@@ -284,7 +302,7 @@ function runBots(seed, n, rounds) {
   while (g.phase !== PHASE.GAME_END) {
     if (g.phase === PHASE.ROUND_END) { g.nextRound(); played = 0; continue; }
     assert.ok(botStep(g), `씨앗 ${seed}: 봇이 못 움직였다`);
-    assert.equal(total(g) + played, 80, `씨앗 ${seed}: 카드 수`);
+    assert.equal(total(g) + played, g.deckSize, `씨앗 ${seed}: 카드 수`);
     assert.ok(++steps < 20000, `씨앗 ${seed}: 끝나지 않는다`);
   }
   return g;

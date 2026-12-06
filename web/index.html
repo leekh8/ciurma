@@ -15,8 +15,12 @@
   <main id="start" class="start">
     <h1>Ciurma</h1>
     <p class="sub">선장부터 쥐잡이까지. 같은 서열 묶음을 더 높은 서열로 덮어 손패를 먼저 비운다.</p>
+    <p id="resume" class="resume" hidden>
+      하던 온라인 방이 있습니다. <button type="button" id="resume-go" class="go">돌아가기</button>
+      <button type="button" id="resume-drop" class="quiet">버리기</button>
+    </p>
     <form id="setup">
-      <label>이름 <input name="name" maxlength="12" value="나" autocomplete="off"></label>
+      <label class="wide">이름 <input name="name" maxlength="12" value="나" autocomplete="off"></label>
       <label>인원
         <select name="count">
           <option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option>
@@ -28,7 +32,16 @@
       <label>봇 빠르기
         <select name="delay"><option value="1100">느리게</option><option value="650" selected>보통</option><option value="250">빠르게</option></select>
       </label>
-      <button type="submit" class="go">출항</button>
+      <label class="check wide"><input type="checkbox" name="strip" checked> 4, 5명이면 약한 카드 빼기 (5명: 12 빼고 68장, 4명: 12, 11 빼고 57장)</label>
+      <div class="modes wide">
+        <button type="submit" name="mode" value="solo" class="go">혼자 하기 (봇)</button>
+        <button type="submit" name="mode" value="create">방 만들기</button>
+      </div>
+      <fieldset class="joinbox wide">
+        <legend>친구 방에 들어가기</legend>
+        <input name="code" maxlength="5" placeholder="방 코드 5자리" autocomplete="off" autocapitalize="characters" aria-label="방 코드">
+        <button type="submit" name="mode" value="join">들어가기</button>
+      </fieldset>
     </form>
     <details class="rules">
       <summary>규칙</summary>
@@ -38,14 +51,31 @@
         <li>모두 패스하면 마지막에 낸 사람이 새 판을 연다. 패스해도 같은 판에서 다시 낼 수 있다</li>
         <li>손패를 비운 순서가 다음 라운드 자리다. 막내는 가장 센 카드 2장을 함장에게, 견습은 1장을 부함장에게 주고 같은 장수를 돌려받는다</li>
         <li>앵무새 2장을 다 가지면 반란을 외쳐 세금을 없앨 수 있다. 막내가 외치면 자리가 뒤집힌다</li>
+        <li>4, 5명이면 약한 카드를 뺀다(선택). 5명은 12 를, 4명은 12 와 11 을 뺀다</li>
+        <li>친구와 할 때는 방을 만들고 방 코드나 링크를 보낸다. 빈 자리는 봇이 채운다. 접속이 끊긴 사람 차례는 20초 뒤 봇이 대신 둔다</li>
       </ul>
       <div id="legend"></div>
     </details>
   </main>
 
+  <main id="lobby" class="start" hidden>
+    <h1>대기실</h1>
+    <p class="sub">방 코드를 친구에게 보내세요. 빈 자리는 시작할 때 봇이 채웁니다.</p>
+    <p class="code"><b id="code"></b> <button type="button" id="copy">링크 복사</button></p>
+    <p id="copied" class="calm" role="status"></p>
+    <ul id="members" class="members"></ul>
+    <p id="lobby-info" class="calm"></p>
+    <p id="lobby-error" class="error" role="alert"></p>
+    <div class="modes">
+      <button type="button" id="begin" class="go">시작</button>
+      <button type="button" id="quit">나가기</button>
+    </div>
+  </main>
+
   <main id="table" class="table" hidden>
     <header class="bar">
       <span id="round"></span>
+      <span id="net" class="net" role="status"></span>
       <ol id="seats" class="seats"></ol>
     </header>
     <section class="deck" aria-live="polite">

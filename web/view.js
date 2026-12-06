@@ -91,10 +91,10 @@ export function legendHtml() {
  * schedule(fn, ms) 를 주입한다 - 화면은 setTimeout, 검사는 바로 부른다.
  */
 export class Table {
-  constructor({ name = '나', count = 5, rounds = 5, rng = Math.random, schedule, delay = 650, onChange = () => {} }) {
+  constructor({ name = '나', count = 5, rounds = 5, strip = true, rng = Math.random, schedule, delay = 650, onChange = () => {} }) {
     const players = [{ id: ME, name: String(name).trim().slice(0, 12) || '나' }];
     for (let i = 0; i < count - 1; i++) players.push({ id: `b${i}`, name: BOT_NAMES[i], bot: true });
-    this.game = new Game({ players, rounds, rng });
+    this.game = new Game({ players, rounds, rng, strip });
     this.selected = new Set();
     this.error = '';
     this.schedule = schedule || ((fn, ms) => setTimeout(fn, ms));

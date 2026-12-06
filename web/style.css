@@ -1,0 +1,139 @@
+/* 밤바다 갑판. 바탕은 바다, 자리는 갑판 나무, 차례는 놋쇠, 카드는 돛천 */
+:root {
+  --sea: #0e2a33;
+  --sea-2: #153a45;
+  --deck: #5c3f27;
+  --deck-2: #7a5636;
+  --brass: #e0aa3e;
+  --sail: #f1ede3;
+  --ink: #1d2328;
+  --flag: #c8372d;
+  --foam: #a9c7cc;
+  --radius-card: 7px;
+  font-family: system-ui, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  color: var(--sail);
+  background: var(--sea);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh;
+  background: radial-gradient(ellipse at 50% 40%, var(--sea-2), var(--sea) 70%); }
+button { font: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--brass); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* ---------- 시작 */
+.start { max-width: 640px; margin: 0 auto; padding: 48px 20px; }
+.start h1 { font-size: clamp(48px, 10vw, 84px); margin: 0; letter-spacing: -0.02em; color: var(--brass); }
+.sub { color: var(--foam); margin: 4px 0 28px; line-height: 1.6; }
+#setup { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; align-items: end; }
+#setup label { display: grid; gap: 6px; font-size: 14px; color: var(--foam); }
+#setup input, #setup select { width: 100%; min-width: 0; padding: 8px 10px; border-radius: 6px; border: 1px solid #3b6470;
+  background: #0a2128; color: var(--sail); font-size: 16px; }
+.go { background: var(--brass); color: var(--ink); border: 0; border-radius: 6px; padding: 10px 18px; font-weight: 700; }
+.rules { margin-top: 32px; color: var(--foam); line-height: 1.7; }
+.rules summary { cursor: pointer; color: var(--sail); }
+.legend { columns: 2; padding-left: 0; list-style: none; font-size: 14px; }
+.legend .art { width: 22px; height: 22px; vertical-align: -6px; margin-right: 6px; color: var(--sail); }
+.legend b { display: inline-block; width: 1.6em; color: var(--brass); font-variant-numeric: tabular-nums; }
+.legend small { color: #7fa2a8; }
+
+/* ---------- 탁자 */
+.table { display: grid; min-height: 100vh; gap: 12px; padding: 12px;
+  grid-template-columns: 1fr 240px;
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas: "bar bar" "deck log" "me me"; }
+.bar { grid-area: bar; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+#round { color: var(--foam); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.seats { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
+.seat { display: grid; grid-template-columns: auto auto; column-gap: 10px;
+  padding: 6px 10px; border-radius: 6px; background: var(--deck); border: 2px solid transparent;
+  font-size: 13px; min-width: 128px; }
+.seat .title { color: var(--brass); font-weight: 700; }
+.seat .who { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 90px; }
+.seat .left, .seat .score { font-variant-numeric: tabular-nums; color: #e9dcc6; }
+.seat .score { text-align: right; }
+.seat.mine { background: var(--deck-2); }
+.seat.turn { border-color: var(--brass); }
+.seat.last .left::after { content: " 낸 사람"; color: var(--brass); }
+.seat.out { opacity: 0.55; }
+
+.deck { grid-area: deck; display: grid; place-items: center; border-radius: 14px;
+  border: 1px dashed #2f5d69; min-height: 220px; }
+.played { display: flex; gap: 6px; justify-content: center; }
+.by { text-align: center; color: var(--foam); margin: 10px 0 0; }
+.calm { color: #7fa2a8; }
+
+.log { grid-area: log; overflow: auto; max-height: 52vh; font-size: 13px; color: var(--foam); }
+.log ol { margin: 0; padding-left: 18px; line-height: 1.6; }
+
+.me { grid-area: me; display: grid; gap: 8px; }
+.prompt { margin: 0; font-weight: 600; }
+.error { margin: 0; min-height: 1.2em; color: #ff8a7d; }
+.actions { display: flex; gap: 8px; min-height: 42px; }
+.actions button { border-radius: 6px; padding: 8px 16px; border: 1px solid #3b6470; background: #0a2128; color: var(--sail); }
+.actions .go { border-color: var(--brass); background: var(--brass); color: var(--ink); }
+.actions .quiet { margin-left: auto; }
+kbd { font-size: 11px; opacity: 0.7; font-family: inherit; }
+
+/* ---------- 카드 */
+.hand { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 14px; }
+.hand.waiting .card { cursor: default; }
+.card { position: relative; width: 68px; height: 104px; padding: 5px 6px 6px; border-radius: var(--radius-card);
+  border: 1px solid #c9c1ad; background: var(--sail); color: var(--ink);
+  display: grid; grid-template-rows: auto 1fr auto auto; justify-items: start; text-align: left;
+  touch-action: manipulation; transition: transform 120ms ease; }
+.card .art { width: 100%; height: 100%; max-height: 40px; justify-self: center; color: #2b3a44; }
+.card.wild .art { color: var(--flag); }
+.card .num { font-size: 24px; line-height: 1; font-variant-numeric: tabular-nums; }
+.card .crew { font-size: 11px; align-self: end; white-space: nowrap; }
+.card .pips { display: flex; flex-wrap: wrap; gap: 2px; align-content: flex-end; min-height: 8px; }
+.card .pips i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: 0.45; }
+/* 세력 띠: 1 ~ 3 고급 선원, 4 ~ 8 중간, 9 ~ 12 막일 */
+.card.r1, .card.r2, .card.r3 { box-shadow: inset 0 4px 0 #1f4e8c; }
+.card.r4, .card.r5, .card.r6, .card.r7, .card.r8 { box-shadow: inset 0 4px 0 #5f7f3a; }
+.card.r9, .card.r10, .card.r11, .card.r12 { box-shadow: inset 0 4px 0 #8a6a45; }
+.card.wild { background: #fbe3c7; box-shadow: inset 0 4px 0 var(--flag); }
+.card.wild .num { color: var(--flag); }
+button.card.sel { transform: translateY(-12px); border-color: var(--brass); box-shadow: 0 0 0 2px var(--brass); }
+/* 초점은 고른 것과 다른 모양 (점선, 돛천 색) */
+button.card:focus-visible { outline: 3px dashed var(--sail); outline-offset: 3px; }
+.prompt:focus { outline: none; }
+button.card.got::after { content: "받음"; position: absolute; top: -8px; right: -4px; font-size: 10px;
+  background: var(--brass); color: var(--ink); border-radius: 4px; padding: 0 4px; }
+
+/* ---------- 결과 */
+dialog { border: 0; border-radius: 12px; background: var(--sea-2); color: var(--sail); min-width: 300px; padding: 22px 26px; }
+dialog::backdrop { background: rgb(0 0 0 / 0.55); }
+dialog h2 { margin: 0 0 8px; color: var(--brass); }
+dialog h3 { font-size: 14px; color: var(--foam); margin: 14px 0 4px; }
+.rank { padding-left: 20px; }
+.rank li { display: flex; justify-content: space-between; gap: 24px; }
+.rank li.mine { color: var(--brass); }
+.rank b { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 760px) {
+  .table { grid-template-columns: 1fr; grid-template-areas: "bar" "deck" "me" "log"; }
+  .table { padding: 8px; gap: 8px; }
+  .card { width: 56px; height: 88px; padding: 4px 4px 5px; }
+  .card .num { font-size: 18px; }
+  .card .art { max-height: 30px; }
+  .card .crew { font-size: 10px; letter-spacing: -0.03em; }
+  .card .pips i { width: 3px; height: 3px; }
+  .seats { gap: 4px; }
+  #round { width: 100%; font-size: 13px; }
+  /* 자리판은 한 줄로: 자리, 이름, 장수. 점수는 결과 창에서 */
+  .seat { display: flex; gap: 5px; min-width: 0; padding: 3px 7px; font-size: 12px; }
+  .seat .score { display: none; }
+  .seat .who { max-width: 56px; text-align: left; }
+  .seat.last .left::after { content: ""; }
+  .seat.last { border-style: dashed; border-color: var(--brass); }
+  .deck { min-height: 120px; }
+  .played .card { width: 50px; height: 80px; }
+  .log { max-height: 30vh; }
+  .actions button { padding: 10px 14px; }
+}
+/* 터치 기기에는 키보드 안내를 숨긴다 */
+@media (hover: none) { kbd { display: none; } }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }

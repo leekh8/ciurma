@@ -1,0 +1,11 @@
+{
+  "name": "ciurma",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "서열 카드로 손패를 먼저 비우는 카드게임. 의존성 0",
+  "scripts": {
+    "test": "node --test test/",
+    "start": "node serve.mjs"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "Ciurma 갑판 서열",
+  "short_name": "Ciurma",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0e2a33",
+  "theme_color": "#0e2a33",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

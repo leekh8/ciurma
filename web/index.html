@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e2a33">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Ciurma">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <title>Ciurma 갑판 서열</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="start" class="start">
+    <h1>Ciurma</h1>
+    <p class="sub">선장부터 쥐잡이까지. 같은 서열 묶음을 더 높은 서열로 덮어 손패를 먼저 비운다.</p>
+    <form id="setup">
+      <label>이름 <input name="name" maxlength="12" value="나" autocomplete="off"></label>
+      <label>인원
+        <select name="count">
+          <option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option>
+        </select>
+      </label>
+      <label>라운드
+        <select name="rounds"><option>3</option><option selected>5</option><option>7</option></select>
+      </label>
+      <label>봇 빠르기
+        <select name="delay"><option value="1100">느리게</option><option value="650" selected>보통</option><option value="250">빠르게</option></select>
+      </label>
+      <button type="submit" class="go">출항</button>
+    </form>
+    <details class="rules">
+      <summary>규칙</summary>
+      <ul>
+        <li>서열 숫자가 작을수록 세다. 서열 n 카드는 n장 있다. 앵무새(★) 2장은 어느 서열로든 대신한다</li>
+        <li>판을 여는 사람은 같은 서열 묶음을 낸다. 다음 사람은 같은 장수로 더 센 서열을 내거나 패스한다</li>
+        <li>모두 패스하면 마지막에 낸 사람이 새 판을 연다. 패스해도 같은 판에서 다시 낼 수 있다</li>
+        <li>손패를 비운 순서가 다음 라운드 자리다. 막내는 가장 센 카드 2장을 함장에게, 견습은 1장을 부함장에게 주고 같은 장수를 돌려받는다</li>
+        <li>앵무새 2장을 다 가지면 반란을 외쳐 세금을 없앨 수 있다. 막내가 외치면 자리가 뒤집힌다</li>
+      </ul>
+      <div id="legend"></div>
+    </details>
+  </main>
+
+  <main id="table" class="table" hidden>
+    <header class="bar">
+      <span id="round"></span>
+      <ol id="seats" class="seats"></ol>
+    </header>
+    <section class="deck" aria-live="polite">
+      <div id="top"></div>
+    </section>
+    <aside class="log"><ol id="log"></ol></aside>
+    <section class="me">
+      <p id="prompt" class="prompt" role="status" aria-live="polite" tabindex="-1"></p>
+      <p id="error" class="error" role="alert"></p>
+      <div id="actions" class="actions"></div>
+      <div id="hand" class="hand"></div>
+    </section>
+    <dialog id="result" aria-labelledby="result-title"></dialog>
+  </main>
+  <script type="module" src="ui.js"></script>
+</body>
+</html>

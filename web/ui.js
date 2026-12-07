@@ -19,6 +19,16 @@ let savedRoom = null;
 try { savedRoom = JSON.parse(localStorage.getItem('ciurma.room') || 'null'); } catch { /* */ }
 $('#resume').hidden = !savedRoom;
 
+// 오프라인: 한 번 열면 화면 파일을 기기에 저장한다 (sw.js)
+// 로컬 개발에서는 고친 것이 안 보이게 되니 끈다. 시험할 때만 ?sw 를 붙인다
+const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+if ('serviceWorker' in navigator && (!local || new URLSearchParams(location.search).has('sw'))) {
+  navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(() => { /* 저장 못 해도 게임은 된다 */ });
+  navigator.serviceWorker.ready.then(() => {
+    $('#offline').textContent = '이 기기에 저장됨. 인터넷이 없어도 혼자 하기를 할 수 있습니다';
+  });
+}
+
 function show(which) {
   for (const id of ['start', 'lobby', 'table']) $(`#${id}`).hidden = id !== which;
 }
@@ -146,11 +156,14 @@ const NET_TEXT = {
   open: '',
 };
 
+const netText = () => (!navigator.onLine && ['connecting', 'closed'].includes(table.status)
+  ? '인터넷 연결이 없습니다. 혼자 하기는 인터넷 없이도 됩니다' : NET_TEXT[table.status] || '');
+
 function drawLobby() {
   const r = table.room;
   $('#code').textContent = r ? r.code : '…';
   $('#copy').disabled = !r;
-  $('#lobby-error').textContent = table.error || NET_TEXT[table.status] || '';
+  $('#lobby-error').textContent = table.error || netText();
   if (!r) { $('#members').innerHTML = ''; $('#begin').hidden = true; return; }
   const bots = r.count - r.players.length;
   $('#members').innerHTML = r.players.map((p) =>
@@ -174,7 +187,7 @@ function draw() {
     return;
   }
   show('table');
-  $('#net').textContent = online ? (NET_TEXT[table.status] || '') : '';
+  $('#net').textContent = online ? netText() : '';
   $('#round').textContent = `${v.round} / ${v.rounds} 라운드${online && table.room ? `, 방 ${table.room.code}` : ''}`;
   $('#seats').innerHTML = seatsHtml(v);
   // 온라인: 접속이 끊긴 사람을 자리판에 표시한다 (그 사람 차례는 20초 뒤 봇이 둔다)

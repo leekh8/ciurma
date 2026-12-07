@@ -6,7 +6,8 @@ import { PHASE } from '../src/game.js';
 import { choosePlay } from '../src/bot.js';
 
 // GitHub Pages 처럼 서버가 없는 주소에서 열면 이 서버에 붙는다
-export const REMOTE_WS = 'wss://ciurma.onrender.com/ws';
+// 🛑 btbe 가 없는 ciurma.onrender.com 은 이 프로젝트의 서비스가 아니다
+export const REMOTE_WS = 'wss://ciurma-btbe.onrender.com/ws';
 const SAVE = 'ciurma.room';
 
 export function wsUrl(loc = location) {

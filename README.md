@@ -11,7 +11,7 @@
 | 주소 | 내용 |
 |---|---|
 | https://leekh8.github.io/ciurma/ | GitHub Pages. 혼자 하기는 여기서 바로. 온라인 방은 아래 Render 서버에 붙음 |
-| https://ciurma.onrender.com/ | Render. 화면 + 온라인 방 서버. 무료 플랜이라 15분 동안 아무도 없으면 잠들고, 처음 깨울 때 수십 초 |
+| https://ciurma-btbe.onrender.com/ | Render. 화면 + 온라인 방 서버. 무료 플랜이라 15분 동안 아무도 없으면 잠들고, 처음 깨울 때 수십 초 |
 
 ## 상태
 
@@ -37,6 +37,13 @@
 
 - 4, 5명이면 약한 카드 빼기(기본 켬): 5명은 12 를 빼고 68장, 4명은 12 와 11 을 빼고 57장. 출처는 영문 규칙서 정리본의 선택 규칙 "Stripped Decks for Four or Five Players"
 
+## 오프라인
+
+- 인터넷이 될 때 한 번 열면 화면 파일이 기기에 저장됨(`sw.js`). 그 뒤로는 인터넷 없이 혼자 하기 가능. 온라인 방은 인터넷 필요
+- 저장한 파일을 먼저 쓰므로 새 판은 한 번 열어 받은 뒤 다음에 열 때 보임
+- `web/`, `src/` 를 고치면 `sw.js` 의 `VERSION` 도 바꿈. 안 바꾸면 `node --test` 가 실패하며 새 값을 알려 줌
+- 로컬(`127.0.0.1`)에서는 꺼져 있음. 시험은 `/web/?sw`
+
 ## 휴대폰
 
 - 300px 폭, 8명에서 가로 넘침 없음. 자리판은 한 줄, 키 안내는 터치 기기에서 숨김
@@ -54,7 +61,7 @@ node --test             # 검사
 ## Render 배포
 
 1. Render 대시보드 -> New -> Blueprint -> 저장소 `leekh8/ciurma` 선택 -> `render.yaml` 그대로 적용
-2. 서비스 이름이 `ciurma` 로 안 잡히면(이미 쓰는 이름) 주소가 달라진다. 그때는 `web/net.js` 의 `REMOTE_WS` 를 실제 주소로 고친다
+2. `ciurma.onrender.com` 은 다른 사람이 쓰는 주소라 `ciurma-btbe.onrender.com` 으로 잡혔다. 서비스를 다시 만들어 주소가 바뀌면 `web/net.js` 의 `REMOTE_WS` 를 고친다
 3. `main` 에 push 하면 다시 배포(`autoDeploy`)
 
 ## 구조
@@ -67,19 +74,21 @@ node --test             # 검사
 | `server/main.mjs` | 진입점. 화면, `/ws`, `/healthz` |
 | `server/rooms.mjs` | 방: 만들기, 들어가기, 다시 붙기, 봇 진행, 자리 비움 |
 | `server/ws.mjs` | WebSocket(RFC 6455) 직접 구현 |
-| `server/static.mjs` | 정적 파일. `web/`, `src/` 만 |
+| `server/static.mjs` | 정적 파일. `web/`, `src/`, `sw.js` 만 |
 | `web/view.js` | HTML 만들기, 혼자 하기 진행(`Table`) |
 | `web/net.js` | 온라인 연결(`NetTable`). `Table` 과 같은 모양 |
 | `web/ui.js` | DOM, 단추, 키(Enter 내기, Space 패스) |
 | `web/art.js` | 카드 그림 |
+| `sw.js` | 오프라인 저장(서비스 워커) |
 
 ## 검사
 
-`node --test` 62건.
+`node --test` 64건.
 
 - 규칙: 덱, 인원별 덱 줄이기, 묶음, 따라 내기 거부 7가지, 판 끝, 패스 뒤 다시 내기, 세금, 반란과 대반란, 점수
 - `view`: 남의 카드 id 0, 반란 단계에서 보유자 숨김, 카드 복사
 - 봇끼리 1,000판: 매 동작 뒤 손패 + 낸 카드 = 덱 장수, 모든 판 종료
 - 온라인: 방 만들기, 들어가기 거절 4가지, 방장 권한, 사람마다 자기 view, 끊긴 사람 대신 두기(20초 전에는 안 둠), 토큰으로 다시 붙기, 틀린 토큰 거절, 나가기, 방 수 상한, 빈 방 치우기
 - 실제 서버: 소켓 두 개로 한 판 완주, Origin 거절, 초당 메시지 상한, `node serve.mjs` 실행
+- 오프라인: 저장 목록이 화면이 부르는 파일을 다 담는지, `VERSION` 이 내용과 맞는지, 서비스 워커를 흉내 환경에서 돌려 인터넷 없이 응답
 - 화면: 이름 이스케이프, 그림 13종, 상대 경로, 화면 끌림 없음

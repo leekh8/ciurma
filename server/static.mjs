@@ -8,8 +8,8 @@ import path from 'node:path';
 
 // 저장소 맨 위 (이 파일은 server/ 안에 있다)
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// 밖에 내줄 폴더는 둘뿐이다
-const ALLOW = ['web', 'src'];
+// 밖에 내줄 것은 폴더 둘과 서비스 워커(맨 위에 있어야 / 까지 맡는다)뿐이다
+const ALLOW = ['web', 'src', 'sw.js'];
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',

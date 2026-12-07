@@ -3,6 +3,35 @@
 import { groupHand, WILD } from './cards.js';
 import { PHASE } from './game.js';
 
+/** 앞 묶음을 덮을 수 있는 묶음 전부. 서열마다 하나, 아까운 것이 뒤로 */
+function answers(view) {
+  const { groups, wilds } = groupHand(view.hand);
+  const { count: need, rank: topRank } = view.top;
+  const options = [];
+  for (const [r, g] of groups) {
+    if (r >= topRank) continue;
+    const useW = Math.max(0, need - g.length);
+    if (useW > wilds.length) continue;
+    options.push({ r, useW, split: g.length > need, ids: [...g.slice(0, need - useW), ...wilds.slice(0, useW)].map((c) => c.id) });
+  }
+  // 앵무새를 덜 쓰고, 더 약한 서열을, 묶음을 안 깨는 쪽을 먼저
+  return options.sort((a, b) => a.useW - b.useW || b.r - a.r || Number(a.split) - Number(b.split));
+}
+
+/** 지금 낼 수 있는 묶음에 들어가는 카드 id. 화면이 손패에 표시한다 */
+export function playableIds(view) {
+  if (!view.top) return new Set(view.hand.map((c) => c.id));
+  const ranks = new Set(answers(view).map((o) => o.r));
+  // 앵무새는 다른 카드와 함께 낼 때만 덮을 수 있다
+  return new Set(view.hand.filter((c) => (c.rank === WILD ? ranks.size > 0 && view.top.count > 1 : ranks.has(c.rank)))
+    .map((c) => c.id));
+}
+
+/** 사람에게 보여 줄 추천. 봇은 센 패를 아끼느라 패스하지만, 추천은 낼 수 있으면 고른다 */
+export function suggestPlay(view) {
+  return choosePlay(view) || (view.top && answers(view)[0]?.ids) || null;
+}
+
 /** 낼 카드 id 목록, 또는 null(패스) */
 export function choosePlay(view) {
   const hand = view.hand;
@@ -24,19 +53,9 @@ export function choosePlay(view) {
     return groups.get(r).map((c) => c.id);
   }
 
-  const { count: need, rank: topRank } = view.top;
-  const options = [];
-  for (const r of ranks) {
-    if (r >= topRank) continue;
-    const g = groups.get(r);
-    const useW = Math.max(0, need - g.length);
-    if (useW > wilds.length) continue;
-    options.push({ r, useW, split: g.length > need, ids: [...g.slice(0, need - useW), ...wilds.slice(0, useW)].map((c) => c.id) });
-  }
-  if (options.length === 0) return null;
-  // 앵무새를 덜 쓰고, 더 약한 서열을, 묶음을 안 깨는 쪽을 먼저
-  options.sort((a, b) => a.useW - b.useW || b.r - a.r || Number(a.split) - Number(b.split));
-  const best = options[0];
+  const best = answers(view)[0];
+  if (!best) return null;
+  const need = view.top.count;
 
   // 아끼기: 손이 많이 남았는데 앵무새나 1, 2 서열을 써야 하면 패스
   if (best.useW > 0 && hand.length > 2 * need + 2) return null;

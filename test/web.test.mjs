@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { Table, ME, esc, cardHtml, seatsHtml, handHtml, promptText, topHtml, rankingHtml } from '../web/view.js';
+import { Table, ME, esc, cardHtml, seatsHtml, handHtml, promptText, topHtml, rankingHtml, selectionOk } from '../web/view.js';
+import { playableIds, suggestPlay, choosePlay } from '../src/bot.js';
 import { PHASE } from '../src/game.js';
 import { seeded, WILD } from '../src/cards.js';
 import { resolve, makeServer } from '../server/static.mjs';
@@ -225,4 +226,37 @@ test('node serve.mjs 를 실제로 띄우면 화면과 healthz 가 열린다', a
   } finally {
     child.kill();
   }
+});
+
+test('낼 수 있는 카드 표시: 모든 조합을 직접 내 본 결과와 같다', () => {
+  for (let s = 1; s <= 300; s++) {
+    const rng = seeded(s);
+    const n = 1 + Math.floor(rng() * 9);
+    const hand = Array.from({ length: n }, (_, id) => ({ id, rank: 1 + Math.floor(rng() * 13) }));
+    const top = { rank: 1 + Math.floor(rng() * 13), count: 1 + Math.floor(rng() * 4) };
+    const v = { me: ME, actor: ME, phase: PHASE.PLAY, hand, top };
+    const want = new Set();
+    for (let m = 1; m < 1 << n; m++) {
+      const ids = new Set(hand.filter((c) => m >> c.id & 1).map((c) => c.id));
+      if (selectionOk(v, ids)) for (const id of ids) want.add(id);
+    }
+    assert.deepEqual([...playableIds(v)].sort(), [...want].sort(), `씨앗 ${s}`);
+    const pick = suggestPlay(v);
+    assert.equal(pick !== null, want.size > 0, `씨앗 ${s}: 추천이 있고 없고`);
+    if (pick) assert.ok(selectionOk(v, new Set(pick)), `씨앗 ${s}: 추천을 낼 수 있다`);
+  }
+});
+
+test('봇은 센 패를 아껴도 추천은 낼 수 있는 패를 알려 준다', () => {
+  const hand = [{ id: 0, rank: 2 }, ...Array.from({ length: 10 }, (_, i) => ({ id: i + 1, rank: 11 }))];
+  const v = { me: ME, actor: ME, phase: PHASE.PLAY, hand, top: { rank: 10, count: 1 } };
+  assert.equal(choosePlay(v), null);
+  assert.deepEqual(suggestPlay(v), [0]);
+});
+
+test('장수를 못 채우는 카드를 고르면 더 고르라고 하지 않는다', () => {
+  const hand = [{ id: 0, rank: 3 }, { id: 1, rank: 7 }, { id: 2, rank: 7 }];
+  const v = { me: ME, actor: ME, phase: PHASE.PLAY, hand, top: { rank: 10, count: 2 } };
+  assert.match(promptText(v, new Set([0])), /2장을 채울 수 없습니다/);
+  assert.equal(promptText(v, new Set([1])), '1장 더 고르세요');
 });

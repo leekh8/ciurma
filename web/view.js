@@ -2,8 +2,8 @@
 // DOM 에 붙이는 일은 ui.js 가 한다. 이 파일은 Node 검사에서 그대로 돈다.
 
 import { Game, PHASE, RuleError, describe } from '../src/game.js';
-import { botStep, choosePlay } from '../src/bot.js';
-import { CREW, WILD, MAX_RANK } from '../src/cards.js';
+import { botStep, suggestPlay, playableIds } from '../src/bot.js';
+import { CREW, WILD, MAX_RANK, readSet, beats } from '../src/cards.js';
 import { artSvg } from './art.js';
 
 export const ME = 'me';
@@ -13,16 +13,16 @@ export function esc(s) {
   return String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
-export function cardHtml(card, { selected = false, small = false, button = true } = {}) {
+export function cardHtml(card, { selected = false, small = false, button = true, no = false } = {}) {
   const wild = card.rank === WILD;
   const label = wild ? '★' : card.rank;
   // 덱에 그 서열이 몇 장 있나 = 점 개수 (피라미드). 앵무새는 점 없음
   const pips = wild ? '' : '<i></i>'.repeat(card.rank);
-  const cls = ['card', `r${card.rank}`, wild ? 'wild' : '', selected ? 'sel' : '', small ? 'small' : '']
+  const cls = ['card', `r${card.rank}`, wild ? 'wild' : '', selected ? 'sel' : '', small ? 'small' : '', no ? 'no' : '']
     .filter(Boolean).join(' ');
   const inner = `<b class="num">${label}</b>${artSvg(card.rank)}<span class="crew">${CREW[card.rank]}</span>`
     + `<span class="pips" aria-hidden="true">${pips}</span>`;
-  const aria = `${CREW[card.rank]} ${wild ? '만능' : card.rank}`;
+  const aria = `${CREW[card.rank]} ${wild ? '만능' : card.rank}${no ? ', 지금은 못 냄' : ''}`;
   return button
     ? `<button type="button" class="${cls}" data-id="${card.id}" aria-pressed="${selected}" aria-label="${aria}">${inner}</button>`
     : `<span class="${cls}" aria-label="${aria}">${inner}</span>`;
@@ -49,12 +49,22 @@ export function topHtml(v) {
     return `<p class="calm">새 판: ${lead ? esc(lead.name) : ''}</p>`;
   }
   const by = v.seats.find((s) => s.id === v.top.by);
-  return `<div class="played">${v.top.cards.map((c) => cardHtml(c, { button: false })).join('')}</div>`
+  // 6장부터는 겹쳐 놓는다. 최대 14장(12 열두 장과 앵무새 2장)도 휴대폰 폭에 들어간다
+  return `<div class="played${v.top.cards.length > 5 ? ' many' : ''}">${v.top.cards.map((c) => cardHtml(c, { button: false })).join('')}</div>`
     + `<p class="by">${esc(by ? by.name : '')}: ${describe(v.top)}</p>`;
 }
 
 export function handHtml(v, selected) {
-  return v.hand.map((c) => cardHtml(c, { selected: selected.has(c.id) })).join('');
+  const mine = v.actor === v.me && v.phase === PHASE.PLAY;
+  const can = mine ? playableIds(v) : null;
+  return v.hand.map((c) => cardHtml(c, { selected: selected.has(c.id), no: mine && !can.has(c.id) })).join('');
+}
+
+/** 고른 카드로 지금 단추(내기, 돌려주기)를 눌러도 되나 */
+export function selectionOk(v, selected) {
+  if (v.actor !== v.me) return false;
+  if (v.phase === PHASE.TAX) return selected.size === v.giveBack.count;
+  return v.phase === PHASE.PLAY && beats(readSet(v.hand.filter((c) => selected.has(c.id))), v.top);
 }
 
 /** 지금 사람이 할 일을 한 줄로 */
@@ -70,8 +80,22 @@ export function promptText(v, selected) {
   if (v.phase === PHASE.TAX) {
     return `받은 카드를 보고 돌려줄 카드 ${v.giveBack.count}장을 고르세요 (${selected.size}/${v.giveBack.count})`;
   }
-  if (!v.top) return `내 차례. 새 판을 엽니다 (같은 서열 묶음, ${selected.size}장 고름)`;
-  return `내 차례. ${describe(v.top)}보다 센 ${v.top.count}장, 또는 패스 (${selected.size}장 고름)`;
+  if (selected.size === 0) {
+    if (!v.top) return '내 차례. 같은 서열끼리 골라 새 판을 여세요';
+    return playableIds(v).size
+      ? `내 차례. ${describe(v.top)}보다 센 ${v.top.count}장`
+      : '낼 수 있는 묶음이 없습니다. 패스하세요';
+  }
+  const set = readSet(v.hand.filter((c) => selected.has(c.id)));
+  if (!set) return '같은 서열끼리만 낼 수 있습니다';
+  if (v.top && set.rank >= v.top.rank && set.rank !== WILD) return `${v.top.rank}보다 작은 숫자를 고르세요`;
+  // 서열은 세지만 장수를 못 채우는 카드 (2장 판에 3 한 장)
+  const can = playableIds(v);
+  if (v.hand.some((c) => selected.has(c.id) && !can.has(c.id))) return `이 카드로는 ${v.top.count}장을 채울 수 없습니다`;
+  if (v.top && set.count < v.top.count) return `${v.top.count - set.count}장 더 고르세요`;
+  if (v.top && set.count > v.top.count) return `${v.top.count}장만 고르세요`;
+  if (!beats(set, v.top)) return '앵무새는 다른 카드와 함께 내야 합니다';
+  return `${describe(set)} 고름`;
 }
 
 export function rankingHtml(v) {
@@ -119,9 +143,9 @@ export class Table {
   hint() {
     const v = this.view();
     if (v.actor !== ME || v.phase !== PHASE.PLAY) return;
-    const pick = choosePlay(v);
+    const pick = suggestPlay(v);
     this.selected = new Set(pick || []);
-    this.error = pick ? '' : '낼 만한 묶음이 없습니다. 패스해도 됩니다';
+    this.error = pick ? '' : '낼 수 있는 묶음이 없습니다. 패스하세요';
     this.onChange();
   }
 

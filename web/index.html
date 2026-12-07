@@ -13,7 +13,7 @@
 </head>
 <body>
   <main id="start" class="start">
-    <h1>Ciurma</h1>
+    <div class="title"><h1>Ciurma</h1><div id="crew" class="crewfan" aria-hidden="true"></div></div>
     <p class="sub">선장부터 쥐잡이까지. 같은 서열 묶음을 더 높은 서열로 덮어 손패를 먼저 비운다.</p>
     <p id="resume" class="resume" hidden>
       하던 온라인 방이 있습니다. <button type="button" id="resume-go" class="go">돌아가기</button>
@@ -32,7 +32,7 @@
       <label>봇 빠르기
         <select name="delay"><option value="1100">느리게</option><option value="650" selected>보통</option><option value="250">빠르게</option></select>
       </label>
-      <label class="check wide"><input type="checkbox" name="strip" checked> 4, 5명이면 약한 카드 빼기 (5명: 12 빼고 68장, 4명: 12, 11 빼고 57장)</label>
+      <label class="check wide"><input type="checkbox" name="strip" checked> 4, 5명일 때 약한 카드 빼기</label>
       <div class="modes wide">
         <button type="submit" name="mode" value="solo" class="go">혼자 하기 (봇)</button>
         <button type="submit" name="mode" value="create">방 만들기</button>
@@ -52,7 +52,7 @@
         <li>모두 패스하면 마지막에 낸 사람이 새 판을 연다. 패스해도 같은 판에서 다시 낼 수 있다</li>
         <li>손패를 비운 순서가 다음 라운드 자리다. 막내는 가장 센 카드 2장을 함장에게, 견습은 1장을 부함장에게 주고 같은 장수를 돌려받는다</li>
         <li>앵무새 2장을 다 가지면 반란을 외쳐 세금을 없앨 수 있다. 막내가 외치면 자리가 뒤집힌다</li>
-        <li>4, 5명이면 약한 카드를 뺀다(선택). 5명은 12 를, 4명은 12 와 11 을 뺀다</li>
+        <li>4, 5명이면 약한 카드를 뺀다(선택). 5명은 12 를 빼서 68장, 4명은 12 와 11 을 빼서 57장</li>
         <li>친구와 할 때는 방을 만들고 방 코드나 링크를 보낸다. 빈 자리는 봇이 채운다. 접속이 끊긴 사람 차례는 20초 뒤 봇이 대신 둔다</li>
       </ul>
       <div id="legend"></div>
@@ -77,6 +77,8 @@
     <header class="bar">
       <span id="round"></span>
       <span id="net" class="net" role="status"></span>
+      <button type="button" id="logs" class="exit" aria-expanded="false">기록</button>
+      <button type="button" id="exit" class="exit">나가기</button>
       <ol id="seats" class="seats"></ol>
     </header>
     <section class="deck" aria-live="polite">
@@ -84,7 +86,7 @@
     </section>
     <aside class="log"><ol id="log"></ol></aside>
     <section class="me">
-      <p id="prompt" class="prompt" role="status" aria-live="polite" tabindex="-1"></p>
+      <p id="prompt" class="prompt" role="status" tabindex="-1"></p>
       <p id="error" class="error" role="alert"></p>
       <div id="actions" class="actions"></div>
       <div id="hand" class="hand"></div>

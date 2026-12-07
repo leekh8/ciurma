@@ -1,7 +1,7 @@
 // DOM 에 붙이기. 그리는 글자는 view.js 가 만든다.
 // table 은 혼자 하기(Table) 또는 온라인 방(NetTable). 둘은 같은 모양이다.
 
-import { Table, seatsHtml, topHtml, handHtml, promptText, rankingHtml, legendHtml, esc } from './view.js';
+import { Table, seatsHtml, topHtml, handHtml, promptText, rankingHtml, legendHtml, selectionOk, cardHtml, esc } from './view.js';
 import { NetTable } from './net.js';
 import { PHASE } from '../src/game.js';
 
@@ -10,6 +10,15 @@ let table = null;
 let online = false;
 
 $('#legend').innerHTML = legendHtml();
+$('#crew').innerHTML = [1, 7, 12, 13].map((rank) => cardHtml({ id: 0, rank }, { button: false })).join('');
+
+// 같은 내용을 다시 쓰면 스크린리더가 또 읽는다. 바뀐 것만 쓴다
+const last = new WeakMap();
+function put(el, html) {
+  if (last.get(el) === html) return;
+  last.set(el, html);
+  el.innerHTML = html;
+}
 
 // 링크로 들어왔으면 방 코드를 채운다 (?room=ABCDE)
 const linkCode = new URLSearchParams(location.search).get('room');
@@ -66,6 +75,12 @@ $('#setup').addEventListener('submit', (e) => {
   }
 });
 $('#setup').code.addEventListener('input', (e) => e.target.setCustomValidity(''));
+// 폼의 첫 단추가 「혼자 하기」라 방 코드에서 Enter 를 누르면 그쪽이 눌린다. 들어가기로 잇는다
+$('#setup').code.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  e.preventDefault();
+  $('#setup button[value="join"]').click();
+});
 
 $('#resume-go').addEventListener('click', () => goOnline((t) => t.resume()));
 $('#resume-drop').addEventListener('click', () => { localStorage.removeItem('ciurma.room'); $('#resume').hidden = true; });
@@ -90,7 +105,25 @@ function leaveRoom() {
 
 $('#hand').addEventListener('click', (e) => {
   const b = e.target.closest('button.card');
-  if (b && table) table.toggle(Number(b.dataset.id));
+  if (!b || !table) return;
+  table.toggle(Number(b.dataset.id));
+  // 마우스로 고른 뒤 Enter 가 「내기」가 되게 카드에서 초점을 뺀다. 키보드와 터치는 그대로 둔다
+  if (e.pointerType === 'mouse') $('#prompt').focus({ preventScroll: true });
+});
+
+// 작은 화면에서는 기록을 접어 둔다. 누르면 갑판 자리에 펼친다
+$('#logs').addEventListener('click', (e) => {
+  const on = $('#table').classList.toggle('showlog');
+  e.target.setAttribute('aria-expanded', on);
+  const box = $('#log').parentElement;
+  box.scrollTop = box.scrollHeight;
+});
+
+$('#exit').addEventListener('click', () => {
+  if (!confirm(online ? '방에서 나갈까요?' : '게임을 그만둘까요?')) return;
+  if (online) return leaveRoom();
+  table = null;
+  show('start');
 });
 
 $('#actions').addEventListener('click', (e) => {
@@ -103,7 +136,6 @@ $('#actions').addEventListener('click', (e) => {
   else if (d === 'give') table.giveBack();
   else if (d === 'revolt') table.revolt(true);
   else if (d === 'norevolt') table.revolt(false);
-  else if (d === 'quit') leaveRoom();
 });
 
 $('#result').addEventListener('click', (e) => {
@@ -128,24 +160,24 @@ document.addEventListener('keydown', (e) => {
   if (e.target.closest('button') || e.isComposing || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
   const v = table.view();
   if (!v || v.actor !== v.me || v.phase !== PHASE.PLAY) return;
-  if (e.key === 'Enter') { e.preventDefault(); table.play(); }
+  if (e.key === 'Enter') { e.preventDefault(); if (selectionOk(v, table.selected)) table.play(); }
   else if (e.key === ' ' && v.top) { e.preventDefault(); table.pass(); }
 });
 
 function actionsHtml(v) {
-  const quit = online ? '<button type="button" data-do="quit" class="quiet">나가기</button>' : '';
-  if (v.actor !== v.me) return quit;
+  if (v.actor !== v.me) return '';
+  const off = selectionOk(v, table.selected) ? '' : ' disabled';
   if (v.phase === PHASE.REVOLT) {
     return '<button type="button" data-do="revolt" class="go">반란</button>'
-      + '<button type="button" data-do="norevolt">그냥 둔다</button>' + quit;
+      + '<button type="button" data-do="norevolt">그냥 둔다</button>';
   }
-  if (v.phase === PHASE.TAX) return '<button type="button" data-do="give" class="go">돌려주기</button>' + quit;
+  if (v.phase === PHASE.TAX) return `<button type="button" data-do="give" class="go"${off}>돌려주기</button>`;
   if (v.phase === PHASE.PLAY) {
-    return '<button type="button" data-do="play" class="go">내기 <kbd>Enter</kbd></button>'
+    return `<button type="button" data-do="play" class="go"${off}>내기 <kbd>Enter</kbd></button>`
       + (v.top ? '<button type="button" data-do="pass">패스 <kbd>Space</kbd></button>' : '')
-      + '<button type="button" data-do="hint" class="quiet">추천</button>' + quit;
+      + '<button type="button" data-do="hint" class="quiet">추천</button>';
   }
-  return quit;
+  return '';
 }
 
 const NET_TEXT = {
@@ -190,6 +222,7 @@ function draw() {
   $('#net').textContent = online ? netText() : '';
   $('#round').textContent = `${v.round} / ${v.rounds} 라운드${online && table.room ? `, 방 ${table.room.code}` : ''}`;
   $('#seats').innerHTML = seatsHtml(v);
+  $('#seats').style.setProperty('--cols', v.seats.length > 4 ? Math.ceil(v.seats.length / 2) : v.seats.length);
   // 온라인: 접속이 끊긴 사람을 자리판에 표시한다 (그 사람 차례는 20초 뒤 봇이 둔다)
   if (online && table.room) {
     for (const p of table.room.players) {
@@ -197,8 +230,8 @@ function draw() {
       $(`#seats li[data-id="${p.id}"]`)?.classList.add('off');
     }
   }
-  $('#top').innerHTML = topHtml(v);
-  $('#prompt').textContent = promptText(v, table.selected);
+  put($('#top'), topHtml(v));
+  put($('#prompt'), esc(promptText(v, table.selected)));
   $('#error').textContent = table.error;
   // 다시 그리면 단추가 새로 생겨 키보드 초점이 사라진다. 같은 카드나 같은 단추로 돌려놓는다
   const was = document.activeElement;
@@ -210,9 +243,10 @@ function draw() {
   $('#hand').innerHTML = handHtml(v, table.selected);
   for (const b of $('#hand').querySelectorAll('button.card')) {
     if (got.has(Number(b.dataset.id))) b.classList.add('got');
+    if (v.actor !== v.me) b.setAttribute('aria-disabled', 'true');
   }
   $('#hand').classList.toggle('waiting', v.actor !== v.me);
-  if (keep) ($(keep) || $('#actions button') || $('#hand button.card'))?.focus();
+  if (keep) ($(`${keep}:not(:disabled)`) || $('#prompt')).focus({ preventScroll: true });
   $('#log').innerHTML = v.log.slice(-14).map((l) => `<li>${esc(l)}</li>`).join('');
   // 기록 칸 안에서만 내린다. scrollIntoView 는 화면 전체를 끌어서, 기록이 맨 아래에
   // 있는 휴대폰에서는 봇이 둘 때마다 손패가 화면 밖으로 밀렸다

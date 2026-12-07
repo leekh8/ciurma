@@ -4,7 +4,7 @@
 //
 // VERSION 은 FILES 내용의 해시다. 파일을 고치고 안 바꾸면 이미 저장한 기기에
 // 새 화면이 안 간다. node --test 가 어긋남을 잡고 새 값을 알려 준다.
-const VERSION = 'aa9e896e66d6';
+const VERSION = '50b790fe4851';
 const PREFIX = 'ciurma-';   // github.io 는 다른 프로젝트와 저장소를 같이 쓴다. 내 것만 지운다
 const CACHE = PREFIX + VERSION;
 const FILES = [

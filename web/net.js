@@ -3,7 +3,7 @@
 // 상태는 서버가 들고 있고, 여기는 받은 view 를 들고 있다가 동작만 보낸다.
 
 import { PHASE } from '../src/game.js';
-import { choosePlay } from '../src/bot.js';
+import { suggestPlay } from '../src/bot.js';
 
 // GitHub Pages 처럼 서버가 없는 주소에서 열면 이 서버에 붙는다
 // 🛑 btbe 가 없는 ciurma.onrender.com 은 이 프로젝트의 서비스가 아니다
@@ -158,9 +158,9 @@ export class NetTable {
   hint() {
     const v = this.state;
     if (!v || v.actor !== v.me || v.phase !== PHASE.PLAY) return;
-    const pick = choosePlay(v);
+    const pick = suggestPlay(v);
     this.selected = new Set(pick || []);
-    this.error = pick ? '' : '낼 만한 묶음이 없습니다. 패스해도 됩니다';
+    this.error = pick ? '' : '낼 수 있는 묶음이 없습니다. 패스하세요';
     this.onChange();
   }
 

@@ -125,7 +125,7 @@ export class NetTable {
   // 새로 만들거나 들어갈 때는 저장해 둔 옛 방을 버린다. 안 버리면 붙자마자 옛 방으로 돌아간다
   create(o) {
     this.store?.removeItem(SAVE);
-    this.connect({ t: 'create', name: o.name, count: o.count, rounds: o.rounds, strip: o.strip });
+    this.connect({ t: 'create', name: o.name, count: o.count, rounds: o.rounds, strip: o.strip, level: o.level });
   }
   join(o) {
     this.store?.removeItem(SAVE);

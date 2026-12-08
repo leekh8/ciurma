@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeDeck, readSet, beats, seeded, WILD, DECK_SIZE } from '../src/cards.js';
-import { Game, PHASE, RuleError, seatTitle } from '../src/game.js';
-import { botStep, choosePlay } from '../src/bot.js';
+import { Game, PHASE, RuleError, seatTitle, cleanLevel, BOT_LEVELS } from '../src/game.js';
+import { botStep, choosePlay, chooseGiveBack, chooseRevolt, unseenCounts } from '../src/bot.js';
 
 const c = (rank, id) => ({ id, rank });
 const people = (n, bots = true) =>
@@ -241,7 +241,7 @@ test('반란은 첫 라운드에는 없다', () => {
 test('view: 남의 카드가 안 나간다. 반란 단계에서 누가 정하는지도 안 나간다', () => {
   const g = round2([[9, 10, 11], [8, 12, 12], [7, 7, WILD, WILD], [5, 6, 6], [3, 4, 2]]);
   assert.equal(g.phase, PHASE.REVOLT);
-  const keys = ['phase', 'round', 'rounds', 'topRank', 'deckSize', 'turn', 'actor', 'me', 'hand', 'top', 'seats', 'canRevolt', 'giveBack', 'log', 'ranking'];
+  const keys = ['phase', 'round', 'rounds', 'topRank', 'deckSize', 'turn', 'actor', 'me', 'hand', 'top', 'seats', 'canRevolt', 'giveBack', 'log', 'ranking', 'gone', 'history', 'revolt'];
   for (const pid of ['p0', 'p1', 'p2', 'p3', 'p4']) {
     const v = g.view(pid);
     assert.deepEqual(Object.keys(v).sort(), keys.slice().sort());
@@ -328,4 +328,117 @@ test('봇끼리 판에서 반란과 대반란이 실제로 나온다', () => {
     great += g.log.filter((l) => l.includes('대반란!')).length;
   }
   assert.ok(revolt > 0 && great > 0, `반란 ${revolt}, 대반란 ${great}`);
+});
+
+// ---------------------------------------------------------------- 봇 수준
+
+test('공개 정보: 낸 카드 수(gone), 지난 라운드 순서(history), 외친 반란(revolt)', () => {
+  const g = fixed([[5, 5, 9], [4, 4, 7], [3, 3, 7], [8, 8, 8]]);
+  g.play('p0', ids(g, 'p0', [5, 5]));
+  g.play('p1', ids(g, 'p1', [4, 4]));
+  const v = g.view('p3');
+  assert.equal(v.gone.length, WILD + 1);
+  assert.equal(v.gone[5], 2);
+  assert.equal(v.gone[4], 2);
+  assert.equal(v.gone.reduce((a, x) => a + x, 0), 4);
+  assert.deepEqual(v.history, []);
+  assert.equal(v.revolt, null);
+  // 반란은 외친 뒤에만 나간다
+  const r = round2([[9, 10, 11], [8, 12, 12], [7, 7, WILD, WILD], [5, 6, 6], [3, 4, 2]]);
+  assert.equal(r.view('p0').revolt, null);
+  r.declare('p2', true);
+  assert.deepEqual(r.view('p0').revolt, { by: 'p2', flip: false });
+});
+
+test('봇 수준: 목록 밖의 값은 보통으로', () => {
+  assert.deepEqual(BOT_LEVELS, ['easy', 'normal', 'hard']);
+  for (const bad of [undefined, null, '', 'HARD', 'hard ', 3, {}, ['hard'], '__proto__', 'toString']) {
+    assert.equal(cleanLevel(bad), 'normal', String(bad));
+  }
+  const g = new Game({ players: people(4).map((p, i) => ({ ...p, level: ['hard', 'x', 'easy', undefined][i] })), rng: seeded(1) });
+  assert.deepEqual([...g.players.values()].map((p) => p.level), ['hard', 'normal', 'easy', 'normal']);
+  const h = new Game({ players: people(4, false).map((p) => ({ ...p, level: 'hard' })), rng: seeded(1) });
+  assert.ok([...h.players.values()].every((p) => p.level === null), '사람에게는 수준이 없다');
+});
+
+test('어려움: 남은 카드는 덱 - 내 손 - 낸 카드로만 센다', () => {
+  const view = { topRank: 12, hand: [c(1, 0), c(13, 1), c(12, 2)], gone: [0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 1] };
+  const u = unseenCounts(view);
+  assert.equal(u[1], 0);
+  assert.equal(u[2], 0);
+  assert.equal(u[12], 12 - 1 - 5);
+  assert.equal(u[13], 0);
+  assert.equal(u[7], 7);
+  // 4명 덱(10 까지)에서는 11, 12 가 없다
+  assert.equal(unseenCounts({ topRank: 10, hand: [], gone: [] })[11], 0);
+});
+
+test('어려움: 끝이 보이면 못 덮이는 것부터 내고, 덮이는 묶음은 깨지 않는다, 세금은 외톨이 약한 카드', () => {
+  const seats = (n) => [{ id: 'me', count: 3 }, ...Array.from({ length: 3 }, (_, i) => ({ id: `o${i}`, count: n }))];
+  // 1 은 아무도 못 덮는다. 9, 9 는 덮일 수 있다 -> 1 을 먼저 내고 판을 다시 쥔다
+  const lead = { me: 'me', topRank: 12, hand: [c(1, 0), c(9, 1), c(9, 2)], top: null, gone: [], seats: seats(10) };
+  assert.deepEqual(choosePlay(lead, 'normal'), [1, 2]);
+  assert.deepEqual(choosePlay(lead, 'hard'), [0]);
+  // 7 세 장을 깨서 한 장 내지 않는다 (보통은 낸다)
+  const hand = [7, 7, 7, 11, 12, 12, 10, 10].map((r, i) => c(r, i));
+  const follow = { me: 'me', topRank: 12, hand, top: { rank: 8, count: 1, by: 'o0' }, gone: [], seats: seats(10) };
+  assert.equal(choosePlay(follow, 'normal').length, 1);
+  assert.equal(choosePlay(follow, 'hard'), null);
+  // 세금: 보통은 가장 약한 카드(12 짝을 깬다), 어려움은 외톨이 10
+  const tax = { me: 'me', topRank: 12, hand: [3, 10, 11, 11, 12, 12].map((r, i) => c(r, i)), gone: [],
+                giveBack: { count: 1 }, seats: seats(10) };
+  assert.equal(tax.hand.find((x) => x.id === chooseGiveBack(tax, 'normal')[0]).rank, 12);
+  assert.equal(tax.hand.find((x) => x.id === chooseGiveBack(tax, 'hard')[0]).rank, 10);
+  const wildTax = { ...tax, hand: [WILD, WILD, 1, 12].map((r, i) => c(r, i)), giveBack: { count: 2 } };
+  assert.ok(chooseGiveBack(wildTax, 'hard').every((id) => wildTax.hand[id].rank !== WILD), '앵무새는 안 준다');
+  // 반란: 어려움은 세금을 내는 두 자리만
+  const sixSeats = Array.from({ length: 6 }, (_, i) => ({ id: `s${i}` }));
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((i) => chooseRevolt({ me: `s${i}`, seats: sixSeats }, 'hard')),
+    [false, false, false, false, true, true]);
+});
+
+test('봇 수준을 섞어 150판: 카드 보존, 모든 판이 끝난다', () => {
+  for (let s = 1; s <= 150; s++) {
+    const n = 4 + (s % 5);
+    const g = new Game({ players: people(n).map((p, i) => ({ ...p, level: BOT_LEVELS[(i + s) % 3] })), rounds: 3, rng: seeded(s) });
+    let played = 0;
+    const play = g.play.bind(g);
+    g.play = (id, cids) => { play(id, cids); played += cids.length; };
+    let steps = 0;
+    while (g.phase !== PHASE.GAME_END) {
+      if (g.phase === PHASE.ROUND_END) { g.nextRound(); played = 0; continue; }
+      assert.ok(botStep(g), `씨앗 ${s}: 봇이 못 움직였다`);
+      assert.equal(total(g) + played, g.deckSize, `씨앗 ${s}: 카드 수`);
+      assert.ok(++steps < 20000, `씨앗 ${s}: 끝나지 않는다`);
+    }
+  }
+});
+
+/** 봇끼리 games 판. 수준별 라운드 평균 순위 (1 = 함장) */
+function averagePlace(levels, games, seed0) {
+  const sum = {};
+  const cnt = {};
+  for (let s = seed0; s < seed0 + games; s++) {
+    const g = new Game({ players: levels.map((level, i) => ({ id: `p${i}`, name: `P${i}`, bot: true, level })), rounds: 5, rng: seeded(s) });
+    while (g.phase !== PHASE.GAME_END) {
+      if (g.phase === PHASE.ROUND_END) g.nextRound();
+      else botStep(g);
+    }
+    for (const order of g.history) {
+      order.forEach((id, i) => {
+        const lv = g.players.get(id).level;
+        sum[lv] = (sum[lv] || 0) + i + 1;
+        cnt[lv] = (cnt[lv] || 0) + 1;
+      });
+    }
+  }
+  return Object.fromEntries(Object.keys(sum).map((k) => [k, sum[k] / cnt[k]]));
+}
+
+test('봇 수준 시뮬레이션: 6명(쉬움, 보통, 어려움 2명씩) 120게임 600라운드, 평균 순위 어려움 < 보통 < 쉬움', () => {
+  const a = averagePlace(['easy', 'normal', 'hard', 'easy', 'normal', 'hard'], 120, 1);
+  const msg = JSON.stringify(a);
+  // 12-08 실측(씨앗 1 ~ 120): 어려움 2.73, 보통 3.51, 쉬움 4.26. 차이 0.3 미만이면 실패
+  assert.ok(a.hard + 0.3 < a.normal, msg);
+  assert.ok(a.normal + 0.3 < a.easy, msg);
 });

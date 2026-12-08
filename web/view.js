@@ -1,7 +1,7 @@
 // 화면 그리기 (DOM 없이 HTML 글자만 만든다) 와 진행 (봇 차례 돌리기).
 // DOM 에 붙이는 일은 ui.js 가 한다. 이 파일은 Node 검사에서 그대로 돈다.
 
-import { Game, PHASE, RuleError, describe } from '../src/game.js';
+import { Game, PHASE, RuleError, describe, cleanLevel } from '../src/game.js';
 import { botStep, suggestPlay, playableIds } from '../src/bot.js';
 import { CREW, WILD, MAX_RANK, readSet, beats } from '../src/cards.js';
 import { artSvg } from './art.js';
@@ -115,9 +115,11 @@ export function legendHtml() {
  * schedule(fn, ms) 를 주입한다 - 화면은 setTimeout, 검사는 바로 부른다.
  */
 export class Table {
-  constructor({ name = '나', count = 5, rounds = 5, strip = true, rng = Math.random, schedule, delay = 650, onChange = () => {} }) {
+  constructor({ name = '나', count = 5, rounds = 5, strip = true, level = 'normal', rng = Math.random, schedule, delay = 650,
+                onChange = () => {} }) {
     const players = [{ id: ME, name: String(name).trim().slice(0, 12) || '나' }];
-    for (let i = 0; i < count - 1; i++) players.push({ id: `b${i}`, name: BOT_NAMES[i], bot: true });
+    this.level = cleanLevel(level);
+    for (let i = 0; i < count - 1; i++) players.push({ id: `b${i}`, name: BOT_NAMES[i], bot: true, level: this.level });
     this.game = new Game({ players, rounds, rng, strip });
     this.selected = new Set();
     this.error = '';

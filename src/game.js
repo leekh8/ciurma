@@ -12,6 +12,13 @@ export const PHASE = {
 };
 
 export const MIN_PLAYERS = 4;
+
+// 봇 수준. 화면, 서버가 받는 값은 이 목록으로만 거른다 (cleanLevel)
+export const BOT_LEVELS = ['easy', 'normal', 'hard'];
+export const LEVEL_NAME = { easy: '쉬움', normal: '보통', hard: '어려움' };
+export function cleanLevel(v) {
+  return typeof v === 'string' && BOT_LEVELS.includes(v) ? v : 'normal';
+}
 export const MAX_PLAYERS = 8;
 
 export class RuleError extends Error {}
@@ -40,7 +47,8 @@ export class Game {
     const ids = new Set(players.map((p) => p.id));
     if (ids.size !== players.length) throw new RuleError('같은 id 가 둘입니다');
     if (!Number.isSafeInteger(rounds) || rounds < 1 || rounds > 99) throw new RuleError('라운드는 1 ~ 99 입니다');
-    this.players = new Map(players.map((p) => [p.id, { id: p.id, name: p.name, bot: !!p.bot, hand: [], score: 0 }]));
+    this.players = new Map(players.map((p) => [p.id, { id: p.id, name: p.name, bot: !!p.bot,
+      level: p.bot ? cleanLevel(p.level) : null, hand: [], score: 0 }]));
     this.rounds = rounds;
     // 4, 5명이면 약한 서열을 빼고 한다 (cards.js topRankFor)
     this.topRank = topRankFor(players.length, strip !== false);
@@ -67,6 +75,8 @@ export class Game {
     this.turn = null;
     this.tax = [];
     this.revoltBy = null;
+    this.revolt = null; // 이번 라운드에 외친 반란 (모두에게 알린 것)
+    this.gone = new Array(WILD + 1).fill(0); // 이번 라운드에 낸 카드 수, 서열별 (모두가 본 것)
     for (const p of this.players.values()) p.hand = [];
     const deck = shuffle(makeDeck(this.topRank), this.rng);
     deck.forEach((c, i) => this.p(this.seats[i % this.seats.length]).hand.push(c));
@@ -94,7 +104,8 @@ export class Game {
     this.revoltBy = null;
     if (!yes) return this.beginTax();
     const n = this.seats.length;
-    if (this.seats.indexOf(id) === n - 1) {
+    this.revolt = { by: id, flip: this.seats.indexOf(id) === n - 1 };
+    if (this.revolt.flip) {
       this.seats.reverse();
       this.say(`${this.name(id)} 대반란! 자리가 뒤집혔다. 세금 없음`);
     } else {
@@ -173,6 +184,7 @@ export class Game {
     const hand = this.p(id).hand;
     const ids = new Set(cards.map((c) => c.id));
     this.p(id).hand = hand.filter((c) => !ids.has(c.id));
+    for (const c of cards) this.gone[c.rank] += 1;
     this.top = { ...set, cards, by: id };
     this.lastPlayer = id;
     this.passes = 0;
@@ -269,6 +281,10 @@ export class Game {
       canRevolt: this.phase === PHASE.REVOLT && this.revoltBy === id,
       giveBack: myTax ? { count: myTax.count, got: myTax.got.slice(), to: myTax.to } : null,
       log: this.log.slice(-40),
+      // 모두가 본 것만: 이번 라운드에 낸 카드 수, 지난 라운드 순서, 외친 반란
+      gone: this.gone.slice(),
+      history: this.history.map((order) => order.slice()),
+      revolt: this.revolt ? { ...this.revolt } : null,
       ranking: this.ranking(),
     };
   }

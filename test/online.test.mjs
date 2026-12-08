@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { Rooms, cleanName, CODE_LEN } from '../server/rooms.mjs';
+import { Rooms, cleanName, CODE_LEN, botLevel } from '../server/rooms.mjs';
 import { encodeFrame, decodeFrame, MAX_FRAME, upgrade } from '../server/ws.mjs';
 import { EventEmitter } from 'node:events';
 import { startServer, originChecker } from '../server/main.mjs';
@@ -676,4 +676,36 @@ test('WebSocket: 한 덩어리에 온 메시지 중 닫힌 뒤의 것은 처리�
   assert.deepEqual(seen, ['first'], 'upgrade 와 같이 온 첫 프레임');
   sock.emit('data', Buffer.concat([frame({ t: 'stop' }), frame({ t: 'after' })]));
   assert.deepEqual(seen, ['first', 'stop'], '닫은 뒤의 after 는 안 읽는다');
+});
+
+test('봇 수준: 서버는 목록에 있는 값만 받는다. 빈 자리 봇에 붙고, 끊긴 사람 대신 두는 봇은 보통', () => {
+  const { rooms, k } = setup();
+  const a = conn();
+  rooms.handle(a, { t: 'create', name: 'a', count: 4, level: 'hard' });
+  assert.equal(a.last('lobby').room.level, 'hard');
+  assert.equal(a.last('lobby').room.gid, null, '시작 전에는 게임 이름이 없다');
+  for (const bad of ['HARD', 'hard ', '<b>', { toString: 1 }, ['easy'], 7, '__proto__']) {
+    rooms.handle(a, { t: 'settings', level: bad });
+    assert.equal(a.last('lobby').room.level, 'hard', JSON.stringify(bad));
+  }
+  rooms.handle(a, { t: 'settings', level: 'easy' });
+  assert.equal(a.last('lobby').room.level, 'easy');
+  const b = conn();
+  rooms.handle(b, { t: 'create', name: 'b', level: { evil: 1 } });
+  assert.equal(b.last('lobby').room.level, 'normal', '이상한 값이면 보통');
+
+  rooms.handle(a, { t: 'start' });
+  const room = [...rooms.rooms.values()].find((r) => r.code === a.last('joined').code);
+  const levels = [...room.game.players.values()].map((p) => [p.id, p.level]);
+  assert.deepEqual(levels.filter(([id]) => id.startsWith('b')).map(([, l]) => l), ['easy', 'easy', 'easy']);
+  assert.equal(room.game.players.get('h0').level, null);
+  assert.match(a.last('state').room.gid, /^[0-9a-f]{16}$/);
+
+  // 끊긴 사람 차례에 대신 두는 판단은 보통, 빈 자리 봇은 방 수준
+  assert.equal(botLevel(room, 'h0'), 'normal');
+  assert.equal(botLevel(room, 'b0'), 'easy');
+  // 그 판단으로 끝까지 간다
+  rooms.drop(a);
+  k.advance(10 * 60 * 1000);
+  assert.ok([PHASE.ROUND_END, PHASE.GAME_END].includes(room.game.phase));
 });

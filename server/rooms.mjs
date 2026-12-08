@@ -2,7 +2,7 @@
 // 연결(conn)은 { send(obj), close() } 만 있으면 된다 - 검사는 가짜 연결을 쓴다.
 
 import crypto from 'node:crypto';
-import { Game, PHASE, RuleError, MIN_PLAYERS, MAX_PLAYERS } from '../src/game.js';
+import { Game, PHASE, RuleError, MIN_PLAYERS, MAX_PLAYERS, BOT_LEVELS } from '../src/game.js';
 import { actFor } from '../src/bot.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 0, O, 1, I 뺌
@@ -24,6 +24,17 @@ export function cleanName(s) {
 export function cleanCode(s) {
   const c = str(s).trim().toUpperCase();
   return CODE_RE.test(c) ? c : null;
+}
+
+/** 빈 자리 봇 수준. 목록에 있는 글자만, 아니면 null (바꾸지 않음) */
+export function cleanLevelInput(v) {
+  return typeof v === 'string' && BOT_LEVELS.includes(v) ? v : null;
+}
+
+/** 대신 두는 판단의 수준. 빈 자리 봇은 방에서 고른 수준, 끊기거나 나간 사람 대신 둘 때는 보통 */
+export function botLevel(room, id) {
+  if (room.players.some((p) => p.id === id)) return 'normal';
+  return room.game?.players.get(id)?.level || 'normal';
 }
 
 function clampInt(v, lo, hi, dflt) {
@@ -111,7 +122,9 @@ export class Rooms {
       count: clampInt(msg.count, MIN_PLAYERS, MAX_PLAYERS, 5),
       rounds: clampInt(msg.rounds, 1, 9, 5),
       strip: msg.strip !== false,
+      level: cleanLevelInput(msg.level) || 'normal', // 빈 자리 봇. 끊긴 사람 대신 두는 봇은 늘 보통
       game: null,
+      gid: null,
       timers: {},   // 이름별 타이머 하나씩: drive, lobby, round
       gen: 0,
       touched: this.now(),
@@ -169,6 +182,7 @@ export class Rooms {
     room.count = Math.max(room.players.length, clampInt(msg.count, MIN_PLAYERS, MAX_PLAYERS, room.count));
     room.rounds = clampInt(msg.rounds, 1, 9, room.rounds);
     if (typeof msg.strip === 'boolean') room.strip = msg.strip;
+    room.level = cleanLevelInput(msg.level) || room.level;
     this.lobby(room);
   }
 
@@ -181,7 +195,9 @@ export class Rooms {
     // 대기실에서 끊긴 채인 사람은 빼고 시작한다
     room.players = room.players.filter((p) => p.conn);
     const people = room.players.map((p) => ({ id: p.id, name: p.name }));
-    for (let i = 0; people.length < room.count; i++) people.push({ id: `b${i}`, name: BOT_NAMES[i], bot: true });
+    for (let i = 0; people.length < room.count; i++) people.push({ id: `b${i}`, name: BOT_NAMES[i], bot: true, level: room.level });
+    // 전적에서 같은 게임을 두 번 세지 않게 붙이는 이름 (다시 붙어도 같은 값)
+    room.gid = crypto.randomBytes(8).toString('hex');
     room.game = new Game({ players: people, rounds: room.rounds, rng: this.rng, strip: room.strip });
     room.touched = this.now();
     this.broadcast(room);
@@ -270,7 +286,7 @@ export class Rooms {
       if (g.actor() !== id) return this.drive(room);
       const h = room.players.find((x) => x.id === id);
       if (h && h.conn && !h.left) return;                   // 그새 돌아왔다
-      actFor(g, id);
+      actFor(g, id, botLevel(room, id));
       room.touched = this.now();
       this.broadcast(room);
       this.drive(room);
@@ -341,6 +357,8 @@ export class Rooms {
       count: room.count,
       rounds: room.rounds,
       strip: room.strip,
+      level: room.level,
+      gid: room.gid,
       started: !!room.game,
       players: room.players.map((p) => ({ id: p.id, name: p.name, online: !!p.conn, left: !!p.left })),
     };

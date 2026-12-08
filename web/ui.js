@@ -6,6 +6,7 @@ import { NetTable } from './net.js';
 import { PHASE, cleanLevel, LEVEL_NAME } from '../src/game.js';
 import { loadRecord, saveGame, clearRecord, gameFromView, summarize, recordHtml } from './record.js';
 import { diffTable, flyIn, sweepAway, revoltBanner } from './motion.js';
+import { playableIds } from '../src/bot.js';
 
 const $ = (s) => document.querySelector(s);
 let table = null;
@@ -256,6 +257,32 @@ function drawLobby() {
   $('#lobby-info').textContent += host ? '' : '. 방장이 시작하기를 기다리는 중';
 }
 
+// 낼 묶음이 하나도 없으면 패스를 저절로 누른다 (12-08).
+// 누가 1 을 내면 아무도 못 덮는데 매번 패스를 눌러야 넘어갔다.
+// 바로 넘기면 무엇에 막혔는지 못 보니 잠깐 보여 주고 넘긴다.
+// 🛑 그 사이 판이 바뀌면(온라인에서 다른 사람이 움직이면) 걸어 둔 것을 버린다
+const AUTO_PASS_MS = 900;
+let autoPass = null;
+function scheduleAutoPass(v) {
+  const want = !!(v && v.actor === v.me && v.phase === PHASE.PLAY && v.top && playableIds(v).size === 0);
+  const key = want ? `${v.round}|${v.log.length}|${v.top.rank}|${v.top.count}` : null;
+  if (autoPass && autoPass.key === key) return;
+  if (autoPass) clearTimeout(autoPass.timer);
+  autoPass = null;
+  if (!want) return;
+  const t = table;
+  autoPass = {
+    key,
+    timer: setTimeout(() => {
+      autoPass = null;
+      if (table !== t) return;
+      const now = t.view();
+      if (now && now.actor === now.me && now.phase === PHASE.PLAY && now.top
+          && playableIds(now).size === 0) t.pass();
+    }, AUTO_PASS_MS),
+  };
+}
+
 function draw() {
   if (!table) return;
   if (online && table.status === 'left') return;
@@ -323,6 +350,7 @@ function draw() {
   // 있는 휴대폰에서는 봇이 둘 때마다 손패가 화면 밖으로 밀렸다
   const box = $('#log').parentElement;
   box.scrollTop = box.scrollHeight;
+  scheduleAutoPass(v);
 
   const dlg = $('#result');
   const ended = v.phase === PHASE.ROUND_END || v.phase === PHASE.GAME_END;

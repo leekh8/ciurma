@@ -84,7 +84,7 @@ export function promptText(v, selected) {
     if (!v.top) return '내 차례. 같은 서열끼리 골라 새 판을 여세요';
     return playableIds(v).size
       ? `내 차례. ${describe(v.top)}보다 센 ${v.top.count}장`
-      : '낼 수 있는 묶음이 없습니다. 패스하세요';
+      : '낼 수 있는 묶음이 없어 저절로 패스합니다';
   }
   const set = readSet(v.hand.filter((c) => selected.has(c.id)));
   if (!set) return '같은 서열끼리만 낼 수 있습니다';

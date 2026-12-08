@@ -37,7 +37,11 @@ export function cleanGame(g) {
   return { id, at, n, bots, level, online, place, score, rounds: rs };
 }
 
-/** 저장된 전적. 무엇이 들어 있어도 예외 없이 { v, games } 를 돌려준다 */
+/**
+ * 저장된 전적. 무엇이 들어 있어도 예외 없이 { v, games } 를 돌려준다.
+ * 더 새 판이 쓴 전적(v 가 이 판보다 큰 정수)이면 newer: true 를 붙이고 games 는 빈 목록이다.
+ * 🛑 그때 저장하면 새 판의 전적을 이 판의 빈 목록으로 덮어쓴다 (12-08 codex 지적). saveGame 이 막는다
+ */
 export function loadRecord(store) {
   const empty = { v: RECORD_VERSION, games: [] };
   let raw;
@@ -45,7 +49,9 @@ export function loadRecord(store) {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > MAX_BYTES) return empty;
   let data;
   try { data = JSON.parse(raw); } catch { return empty; }
-  if (!data || typeof data !== 'object' || data.v !== RECORD_VERSION || !Array.isArray(data.games)) return empty;
+  if (!data || typeof data !== 'object') return empty;
+  if (Number.isSafeInteger(data.v) && data.v > RECORD_VERSION) return { ...empty, newer: true };
+  if (data.v !== RECORD_VERSION || !Array.isArray(data.games)) return empty;
   const seen = new Set();
   const games = [];
   for (const g of data.games.slice(-MAX_GAMES)) {
@@ -57,11 +63,15 @@ export function loadRecord(store) {
   return { v: RECORD_VERSION, games };
 }
 
-/** 게임 하나를 더한다. 같은 id 는 한 번만. 저장했으면 true */
+/**
+ * 게임 하나를 더한다. 같은 id 는 한 번만. 저장했으면 true.
+ * 쓰기 바로 앞에서 다시 읽어 합치므로, 다른 탭이 먼저 저장한 게임도 남는다
+ */
 export function saveGame(store, game) {
   const g = cleanGame(game);
   if (!g || !store) return false;
   const rec = loadRecord(store);
+  if (rec.newer) return false; // 더 새 판의 전적은 건드리지 않는다
   if (rec.games.some((x) => x.id === g.id)) return false;
   rec.games.push(g);
   rec.games = rec.games.slice(-MAX_GAMES);

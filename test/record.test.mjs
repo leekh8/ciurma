@@ -26,7 +26,7 @@ const good = (o = {}) => ({
 // ---------------------------------------------------------------- 전적
 
 test('전적: 깨진 저장 값은 예외 없이 빈 전적', () => {
-  const bad = [null, '', 'not json', '[]', '{}', '{"v":2,"games":[]}', '{"v":1,"games":{}}', 'null', '1',
+  const bad = [null, '', 'not json', '[]', '{}', '{"v":"2","games":[]}', '{"v":1.5,"games":[]}', '{"v":1,"games":{}}', 'null', '1',
     JSON.stringify({ v: 1, games: [good()] }).replace('"v":1', '"v":"1"'), 'x'.repeat(300 * 1024)];
   for (const raw of bad) {
     const s = memStore();
@@ -202,4 +202,26 @@ test('연출: 판 끝 쓸어 내기는 복사본만 움직이고 끝나면 지�
   assert.ok(el.removed, '앞 깃발은 치운다');
   jobs.forEach((f) => f());
   assert.equal(host.querySelectorAll().length, 0);
+});
+
+test('전적: 더 새 판의 전적(v 가 큰 정수)은 빈 저장소와 구분하고 덮어쓰지 않는다', () => {
+  const s = memStore();
+  const newer = JSON.stringify({ v: 2, games: [{ id: 'x', 새필드: 1 }] });
+  s.setItem(RECORD_KEY, newer);
+  const rec = loadRecord(s);
+  assert.equal(rec.newer, true);
+  assert.deepEqual(rec.games, []);
+  assert.equal(saveGame(s, good()), false);
+  assert.equal(s.getItem(RECORD_KEY), newer, '그대로 남는다');
+  assert.equal(loadRecord(memStore()).newer, undefined, '빈 저장소는 newer 가 아니다');
+});
+
+test('전적: 두 탭이 차례로 저장해도 쓰기 직전에 다시 읽어 둘 다 남는다', () => {
+  const s = memStore();
+  // 탭 A 가 화면을 그린 뒤 탭 B 가 먼저 저장한다
+  const seenByA = loadRecord(s);
+  assert.equal(saveGame(s, good({ id: 'tabB' })), true);
+  assert.equal(seenByA.games.length, 0);
+  assert.equal(saveGame(s, good({ id: 'tabA' })), true);
+  assert.deepEqual(loadRecord(s).games.map((g) => g.id), ['tabB', 'tabA']);
 });

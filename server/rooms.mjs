@@ -127,6 +127,7 @@ export class Rooms {
       gid: null,
       timers: {},   // 이름별 타이머 하나씩: drive, lobby, round
       gen: 0,
+      step: 0,     // 게임이 움직인 횟수. 화면이 동작에 실어 보내 지난 화면에서 보낸 것을 거른다
       touched: this.now(),
     };
     this.rooms.set(code, room);
@@ -209,6 +210,9 @@ export class Rooms {
     if (!room) return;
     const g = room.game;
     if (!g) return this.fail(conn, '아직 시작하지 않았습니다');
+    // 🛑 늦게 온 요청이 같은 자리의 다음 차례 동작으로 처리되지 않게, 화면이 본 횟수와 다르면 거절한다.
+    //    step 이 없는 옛 화면(기기에 저장된 판)은 그대로 받는다
+    if (msg.step !== undefined && msg.step !== room.step) return this.fail(conn, '이미 지난 차례입니다');
     const id = conn.pid;
     switch (msg.a) {
       case 'play': case 'give': {
@@ -225,6 +229,7 @@ export class Rooms {
       case 'next': g.nextRound(); break; // 사람이면 누구나 (방장이 나가도 멈추지 않게)
       default: return this.fail(conn, '모르는 동작입니다');
     }
+    room.step += 1;
     room.touched = this.now();
     this.broadcast(room);
     this.drive(room);
@@ -270,6 +275,7 @@ export class Rooms {
       return this.later(room, 'round', () => {
         if (g.phase !== PHASE.ROUND_END) return;
         g.nextRound();
+        room.step += 1;
         this.broadcast(room);
         this.drive(room);
       }, this.roundEndMs);
@@ -287,6 +293,7 @@ export class Rooms {
       const h = room.players.find((x) => x.id === id);
       if (h && h.conn && !h.left) return;                   // 그새 돌아왔다
       actFor(g, id, botLevel(room, id));
+      room.step += 1;
       room.touched = this.now();
       this.broadcast(room);
       this.drive(room);
@@ -337,7 +344,7 @@ export class Rooms {
     const g = room.game;
     for (const p of room.players) {
       if (!p.conn) continue;
-      p.conn.send({ t: 'state', view: g.view(p.id), room: this.roomInfo(room) });
+      p.conn.send({ t: 'state', view: g.view(p.id), room: this.roomInfo(room), step: room.step });
     }
   }
 

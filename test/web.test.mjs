@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { Table, ME, esc, cardHtml, seatsHtml, handHtml, promptText, topHtml, rankingHtml, selectionOk } from '../web/view.js';
+import { Table, ME, esc, cardHtml, seatsHtml, handHtml, promptText, topHtml, rankingHtml, selectionOk, autoPassKey } from '../web/view.js';
 import { playableIds, suggestPlay, choosePlay } from '../src/bot.js';
 import { PHASE } from '../src/game.js';
 import { seeded, WILD } from '../src/cards.js';
@@ -259,4 +259,16 @@ test('장수를 못 채우는 카드를 고르면 더 고르라고 하지 않는
   const v = { me: ME, actor: ME, phase: PHASE.PLAY, hand, top: { rank: 10, count: 2 } };
   assert.match(promptText(v, new Set([0])), /2장을 채울 수 없습니다/);
   assert.equal(promptText(v, new Set([1])), '1장 더 고르세요');
+});
+
+test('자동 패스: 덮을 패가 없는 내 차례에만 걸고, 답을 기다리는 동안은 안 건다. 판 이름에 서버 step 이 들어간다', () => {
+  const base = { me: ME, actor: ME, phase: PHASE.PLAY, round: 1, log: ['a'], hand: [{ id: 0, rank: 5 }], top: { rank: 1, count: 1 } };
+  assert.ok(autoPassKey(base));
+  assert.equal(autoPassKey({ ...base, top: { rank: 9, count: 1 } }), null, '낼 수 있으면 안 건다');
+  assert.equal(autoPassKey({ ...base, top: null }), null, '여는 차례');
+  assert.equal(autoPassKey({ ...base, actor: 'b0' }), null, '남의 차례');
+  assert.equal(autoPassKey({ ...base, phase: PHASE.TAX }), null);
+  assert.equal(autoPassKey(null), null);
+  assert.equal(autoPassKey(base, { inFlight: true }), null);
+  assert.notEqual(autoPassKey(base, { step: 3 }), autoPassKey(base, { step: 4 }));
 });

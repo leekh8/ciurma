@@ -8,6 +8,7 @@ import { startServer, originChecker } from '../server/main.mjs';
 import { PHASE } from '../src/game.js';
 import { choosePlay, chooseGiveBack } from '../src/bot.js';
 import { NetTable, wsUrl, REMOTE_WS } from '../web/net.js';
+import { autoPassKey } from '../web/view.js';
 
 // ---------------------------------------------------------------- 가짜 연결, 시계
 
@@ -49,14 +50,14 @@ function setup(o = {}) {
 }
 
 // 사람 차례면 봇 판단으로 둔다 (사람 흉내)
-function humanMove(rooms, c) {
+function humanMove(rooms, c, extra = {}) {
   const v = c.last('state')?.view;
   if (!v || v.actor !== v.me) return false;
-  if (v.phase === PHASE.REVOLT) rooms.handle(c, { t: 'act', a: 'revolt', yes: false });
-  else if (v.phase === PHASE.TAX) rooms.handle(c, { t: 'act', a: 'give', ids: chooseGiveBack(v) });
+  if (v.phase === PHASE.REVOLT) rooms.handle(c, { t: 'act', a: 'revolt', yes: false, ...extra });
+  else if (v.phase === PHASE.TAX) rooms.handle(c, { t: 'act', a: 'give', ids: chooseGiveBack(v), ...extra });
   else if (v.phase === PHASE.PLAY) {
     const pick = choosePlay(v);
-    rooms.handle(c, pick ? { t: 'act', a: 'play', ids: pick } : { t: 'act', a: 'pass' });
+    rooms.handle(c, pick ? { t: 'act', a: 'play', ids: pick, ...extra } : { t: 'act', a: 'pass', ...extra });
   } else return false;
   return true;
 }
@@ -708,4 +709,72 @@ test('봇 수준: 서버는 목록에 있는 값만 받는다. 빈 자리 봇에
   rooms.drop(a);
   k.advance(10 * 60 * 1000);
   assert.ok([PHASE.ROUND_END, PHASE.GAME_END].includes(room.game.phase));
+});
+
+test('서버 움직임 횟수(step): state 에 실리고, 지난 횟수로 보낸 동작은 거절, 없으면 받는다', () => {
+  const { k, rooms } = setup();
+  const a = conn(); const b = conn();
+  rooms.handle(a, { t: 'create', name: 'a', count: 4 });
+  rooms.handle(b, { t: 'join', code: a.last('joined').code, name: 'b' });
+  rooms.handle(a, { t: 'start' });
+  const room = [...rooms.rooms.values()][0];
+  assert.equal(a.last('state').step, 0);
+  const mine = () => [a, b].find((x) => { const v = x.last('state').view; return v.actor === v.me; });
+  // 사람 차례가 올 때까지 봇을 돌린다. 봇이 둘 때마다 1씩 는다
+  for (let i = 0; i < 50 && !mine(); i++) k.advance(100);
+  const c = mine();
+  assert.ok(c, '사람 차례가 온다');
+  const st = c.last('state');
+  assert.equal(st.step, room.step);
+  const log = room.game.log.length;
+  humanMove(rooms, c, { step: st.step - 1 });
+  assert.equal(c.last('error').msg, '이미 지난 차례입니다');
+  assert.equal(room.step, st.step, '지난 요청은 게임을 안 움직인다');
+  assert.equal(room.game.log.length, log);
+  humanMove(rooms, c, { step: st.step });
+  assert.equal(room.step, st.step + 1);
+  assert.equal(c.last('state').step, st.step + 1);
+  // 늦게 온 같은 요청을 다시 보내도 다음 차례로 처리되지 않는다
+  const n = room.game.log.length;
+  rooms.handle(c, { t: 'act', a: 'pass', step: st.step });
+  assert.equal(c.last('error').msg, '이미 지난 차례입니다');
+  assert.equal(room.game.log.length, n);
+});
+
+test('NetTable: 답을 기다리는 동안은 다시 안 보내고 자동 패스도 안 건다. 같은 step 의 state 로는 안 풀린다', () => {
+  const sock = fakeSocket();
+  const t = new NetTable({ socket: () => sock, store: memStore() });
+  t.join({ code: 'ABCDE', name: 'b' });
+  sock.open();
+  const view = { me: 'h1', actor: 'h1', round: 1, phase: PHASE.PLAY, log: ['x'],
+                 top: { rank: 1, count: 1, by: 'h0', cards: [] }, hand: [{ id: 1, rank: 3 }] };
+  sock.recv({ t: 'state', view, room: {}, step: 7 });
+  assert.notEqual(autoPassKey(t.view(), t), null, '덮을 패가 없으면 자동 패스 대상');
+  const n = sock.sent.length;
+  t.pass();
+  assert.deepEqual(sock.sent.at(-1), { t: 'act', a: 'pass', step: 7 });
+  // 서버가 늦는다: 손 패스와 자동 패스가 다시 눌러도 안 간다 (12-08 codex 재현: 900ms 마다 다시 갔다)
+  t.pass(); t.pass();
+  assert.equal(sock.sent.length, n + 1);
+  assert.equal(autoPassKey(t.view(), t), null, '기다리는 동안 자동 패스를 다시 걸지 않는다');
+  // 다른 사람이 끊겨 같은 step 으로 다시 온 state 는 답이 아니다
+  sock.recv({ t: 'state', view, room: {}, step: 7 });
+  assert.equal(t.inFlight, true);
+  t.pass();
+  assert.equal(sock.sent.length, n + 1);
+  // 답이 오면 풀린다
+  sock.recv({ t: 'state', view: { ...view, actor: 'h2' }, room: {}, step: 8 });
+  assert.equal(t.inFlight, false);
+  // 거절도 답이다
+  sock.recv({ t: 'state', view, room: {}, step: 9 });
+  t.pass();
+  assert.equal(t.inFlight, true);
+  sock.recv({ t: 'error', msg: '이미 지난 차례입니다' });
+  assert.equal(t.inFlight, false);
+  // 끊기면 답이 안 오니 푼다
+  t.pass();
+  assert.equal(t.inFlight, true);
+  sock.onclose({ code: 1006 });
+  assert.equal(t.inFlight, false);
+  t.leave();
 });

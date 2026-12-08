@@ -67,6 +67,17 @@ export function selectionOk(v, selected) {
   return v.phase === PHASE.PLAY && beats(readSet(v.hand.filter((c) => selected.has(c.id))), v.top);
 }
 
+/**
+ * 자동 패스를 걸 판이면 그 판의 이름, 아니면 null (12-08).
+ * 이름이 바뀌면 걸어 둔 것을 버린다. 온라인은 서버 움직임 횟수(step)까지 넣는다.
+ * 보낸 동작의 답을 기다리는 중(inFlight)이면 걸지 않는다. 안 그러면 서버가 늦을 때 패스가 겹쳐 갔다
+ */
+export function autoPassKey(v, { inFlight = false, step = null } = {}) {
+  if (inFlight || !v || v.actor !== v.me || v.phase !== PHASE.PLAY || !v.top) return null;
+  if (playableIds(v).size > 0) return null;
+  return `${step ?? ''}|${v.round}|${v.log.length}|${v.top.rank}|${v.top.count}`;
+}
+
 /** 지금 사람이 할 일을 한 줄로 */
 export function promptText(v, selected) {
   if (v.phase === PHASE.GAME_END) return '게임 끝';

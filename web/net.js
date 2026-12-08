@@ -34,6 +34,8 @@ export class NetTable {
     this.status = 'connecting';
     this.tries = 0;
     this.closedByMe = false;
+    this.step = null;     // 서버가 붙인 게임 움직임 횟수. 동작에 실어 보낸다
+    this.inFlight = false; // 보낸 동작의 답(새 state, error)을 기다리는 중
   }
 
   // ---------------------------------------------------------- 연결
@@ -41,6 +43,7 @@ export class NetTable {
   connect(first) {
     if (this.closedByMe) return;
     this.status = 'connecting';
+    this.inFlight = false;
     const ws = this.makeSocket();
     this.ws = ws;
     ws.onopen = () => {
@@ -61,6 +64,7 @@ export class NetTable {
     };
     ws.onclose = (ev) => {
       if (this.ws !== ws) return;
+      this.inFlight = false; // 끊기면 답이 안 온다. 다시 붙은 뒤의 state 로 새로 정한다
       if (this.status === 'gone' || this.status === 'left' || this.status === 'replaced') return this.onChange();
       // 다른 탭이 같은 자리를 가져갔다: 다시 붙으면 서로 끊는다
       if (ev && ev.code === 4001) { this.status = 'replaced'; return this.onChange(); }
@@ -84,6 +88,10 @@ export class NetTable {
       this.state = null;
     } else if (m.t === 'state') {
       const old = this.state;
+      // 남이 끊겨서 다시 보낸 state 는 움직임 횟수가 같다. 그때는 계속 답을 기다린다
+      const step = Number.isInteger(m.step) ? m.step : null;
+      if (step === null || step !== this.step) this.inFlight = false;
+      this.step = step;
       this.room = m.room;
       this.state = m.view;
       const v = m.view;
@@ -93,11 +101,13 @@ export class NetTable {
       const have = new Set(v.hand.map((c) => c.id));
       for (const id of [...this.selected]) if (!have.has(id)) this.selected.delete(id);
     } else if (m.t === 'error') {
+      this.inFlight = false;
       this.error = m.msg;
     } else if (m.t === 'gone') {
       // 저장해 둔 방이 없어졌다. 새 방을 만들지 않고 알린다
       this.store?.removeItem(SAVE);
       this.status = 'gone';
+      this.inFlight = false;
       this.state = null;
       this.room = null;
       this.selected.clear();
@@ -165,11 +175,16 @@ export class NetTable {
   }
 
   send(a, extra = {}) {
+    // 🛑 답을 기다리는 동안 누른 것은 버린다. 서버가 늦으면 자동 패스와 손 패스가 겹쳐
+    //    같은 패스가 여러 번 갔다 (12-08 codex 지적)
+    if (this.inFlight) return;
+    const step = this.step === null ? {} : { step: this.step };
     // 끊긴 동안 누른 것은 쌓지 않는다. 다시 붙은 뒤의 상황과 안 맞을 수 있다
-    if (!this.raw({ t: 'act', a, ...extra })) {
+    if (!this.raw({ t: 'act', a, ...extra, ...step })) {
       this.error = '연결이 끊겨 보내지 못했습니다. 다시 붙는 중';
       return this.onChange();
     }
+    this.inFlight = true;
     this.error = '';
     // 고른 카드는 그대로 둔다. 서버가 거절하면 다시 고를 필요가 없고,
     // 받아들이면 다음 state 에서 손에 없는 카드가 빠진다

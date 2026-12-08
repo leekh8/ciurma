@@ -1,12 +1,11 @@
 // DOM 에 붙이기. 그리는 글자는 view.js 가 만든다.
 // table 은 혼자 하기(Table) 또는 온라인 방(NetTable). 둘은 같은 모양이다.
 
-import { Table, seatsHtml, topHtml, handHtml, promptText, rankingHtml, legendHtml, selectionOk, cardHtml, esc } from './view.js';
+import { Table, seatsHtml, topHtml, handHtml, promptText, rankingHtml, legendHtml, selectionOk, cardHtml, esc, autoPassKey } from './view.js';
 import { NetTable } from './net.js';
 import { PHASE, cleanLevel, LEVEL_NAME } from '../src/game.js';
 import { loadRecord, saveGame, clearRecord, gameFromView, summarize, recordHtml } from './record.js';
 import { diffTable, flyIn, sweepAway, revoltBanner } from './motion.js';
-import { playableIds } from '../src/bot.js';
 
 const $ = (s) => document.querySelector(s);
 let table = null;
@@ -33,10 +32,14 @@ if (linkCode) $('#setup').code.value = linkCode.toUpperCase().slice(0, 5);
 const store = (() => { try { return globalThis.localStorage || null; } catch { return null; } })();
 
 function drawRecord() {
-  const s = summarize(loadRecord(store).games);
+  const rec = loadRecord(store);
+  const s = summarize(rec.games);
   $('#tally').textContent = s.count ? `${s.count}게임, 1등 ${s.wins}회` : '';
-  $('#stats').innerHTML = recordHtml(s);
-  $('#wipe').hidden = s.count === 0;
+  // 더 새 판이 쓴 전적은 못 읽고, 덮어쓰지도 않는다 (record.js saveGame)
+  $('#stats').innerHTML = rec.newer
+    ? '<p class="calm">더 새 판에서 저장한 전적이라 이 화면에서는 읽지 못합니다. 지우지 않고 그대로 둡니다</p>'
+    : recordHtml(s);
+  $('#wipe').hidden = s.count === 0 && !rec.newer;
 }
 drawRecord();
 $('#wipe').addEventListener('click', () => {
@@ -141,10 +144,18 @@ $('#copy').addEventListener('click', async () => {
   catch { $('#copied').textContent = url; }
 });
 
-function leaveRoom() {
-  table?.leave?.();
+/** 게임에서 나갈 때 공통. 걸어 둔 자동 패스와 연출이 붙잡은 옛 테이블을 놓는다 */
+function dropTable() {
+  cancelAutoPass();
   table = null;
   online = false;
+  motionFor = null;
+  snap = null;
+}
+
+function leaveRoom() {
+  table?.leave?.();
+  dropTable();
   $('#resume').hidden = true;
   show('start');
 }
@@ -168,7 +179,7 @@ $('#logs').addEventListener('click', (e) => {
 $('#exit').addEventListener('click', () => {
   if (!confirm(online ? '방에서 나갈까요?' : '게임을 그만둘까요?')) return;
   if (online) return leaveRoom();
-  table = null;
+  dropTable();
   drawRecord();
   show('start');
 });
@@ -192,7 +203,7 @@ $('#result').addEventListener('click', (e) => {
   if (b.dataset.do === 'again') {
     $('#result').close();
     if (online) leaveRoom();
-    else { table = null; show('start'); }
+    else { dropTable(); show('start'); }
     drawRecord();
     $('#setup button[value="solo"]').focus();
   }
@@ -260,25 +271,26 @@ function drawLobby() {
 // 낼 묶음이 하나도 없으면 패스를 저절로 누른다 (12-08).
 // 누가 1 을 내면 아무도 못 덮는데 매번 패스를 눌러야 넘어갔다.
 // 바로 넘기면 무엇에 막혔는지 못 보니 잠깐 보여 주고 넘긴다.
-// 🛑 그 사이 판이 바뀌면(온라인에서 다른 사람이 움직이면) 걸어 둔 것을 버린다
+// 🛑 그 사이 판이 바뀌면(온라인에서 다른 사람이 움직이면) 걸어 둔 것을 버린다.
+//    온라인에서 보낸 동작의 답을 기다리는 동안(table.inFlight)은 걸지 않는다. 손으로 누른 패스도
+//    같은 대기 상태를 쓰므로, 누르면 걸어 둔 것이 풀리고 겹쳐 가지 않는다 (12-08 codex 지적)
 const AUTO_PASS_MS = 900;
 let autoPass = null;
-function scheduleAutoPass(v) {
-  const want = !!(v && v.actor === v.me && v.phase === PHASE.PLAY && v.top && playableIds(v).size === 0);
-  const key = want ? `${v.round}|${v.log.length}|${v.top.rank}|${v.top.count}` : null;
-  if (autoPass && autoPass.key === key) return;
+function cancelAutoPass() {
   if (autoPass) clearTimeout(autoPass.timer);
   autoPass = null;
-  if (!want) return;
+}
+function scheduleAutoPass(v) {
+  const key = autoPassKey(v, table);
+  if (autoPass && autoPass.key === key) return;
+  cancelAutoPass();
+  if (key === null) return;
   const t = table;
   autoPass = {
     key,
     timer: setTimeout(() => {
       autoPass = null;
-      if (table !== t) return;
-      const now = t.view();
-      if (now && now.actor === now.me && now.phase === PHASE.PLAY && now.top
-          && playableIds(now).size === 0) t.pass();
+      if (table === t && autoPassKey(t.view(), t) === key) t.pass();
     }, AUTO_PASS_MS),
   };
 }

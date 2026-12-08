@@ -29,6 +29,9 @@
       <label>라운드
         <select name="rounds"><option>3</option><option selected>5</option><option>7</option></select>
       </label>
+      <label>봇 수준
+        <select name="level"><option value="easy">쉬움</option><option value="normal" selected>보통</option><option value="hard">어려움</option></select>
+      </label>
       <label>봇 빠르기
         <select name="delay"><option value="1100">느리게</option><option value="650" selected>보통</option><option value="250">빠르게</option></select>
       </label>
@@ -44,6 +47,11 @@
       </fieldset>
     </form>
     <p id="offline" class="calm" role="status"></p>
+    <details id="record" class="rules record">
+      <summary>전적 <small id="tally"></small></summary>
+      <div id="stats"></div>
+      <button type="button" id="wipe" class="quiet">이 기기 전적 지우기</button>
+    </details>
     <details class="rules">
       <summary>규칙</summary>
       <ul>
@@ -52,6 +60,7 @@
         <li>모두 패스하면 마지막에 낸 사람이 새 판을 연다. 패스해도 같은 판에서 다시 낼 수 있다</li>
         <li>손패를 비운 순서가 다음 라운드 자리다. 막내는 가장 센 카드 2장을 함장에게, 견습은 1장을 부함장에게 주고 같은 장수를 돌려받는다</li>
         <li>앵무새 2장을 다 가지면 반란을 외쳐 세금을 없앨 수 있다. 막내가 외치면 자리가 뒤집힌다</li>
+        <li>봇 수준: 쉬움은 가끔 일부러 약하게 둔다. 어려움은 나온 카드를 세어 남은 카드를 따지고 손을 비우는 순서를 짠다(남의 손패는 안 본다)</li>
         <li>4, 5명이면 약한 카드를 뺀다(선택). 5명은 12 를 빼서 68장, 4명은 12 와 11 을 빼서 57장</li>
         <li>친구와 할 때는 방을 만들고 방 코드나 링크를 보낸다. 빈 자리는 봇이 채운다. 접속이 끊긴 사람 차례는 20초 뒤 봇이 대신 둔다</li>
       </ul>

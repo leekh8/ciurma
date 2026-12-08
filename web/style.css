@@ -160,6 +160,39 @@ dialog h3 { font-size: 14px; color: var(--foam); margin: 14px 0 4px; }
 .rank li.mine { color: var(--brass); }
 .rank b { font-variant-numeric: tabular-nums; }
 
+/* ---------- 전적 (시작 화면) */
+.record summary small { color: var(--brass); margin-left: 6px; }
+.stat { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 10px; color: var(--sail); }
+.stat b { color: var(--brass); font-size: 20px; font-variant-numeric: tabular-nums; margin: 0 2px; }
+.recent { overflow-x: auto; scrollbar-width: thin; }
+.recent table { border-collapse: collapse; font-size: 13px; width: 100%; white-space: nowrap; }
+.recent caption { text-align: left; color: var(--foam); padding: 0 0 4px; }
+.recent th, .recent td { text-align: left; padding: 4px 8px 4px 0; border-bottom: 1px solid #2f5d69; font-variant-numeric: tabular-nums; }
+.recent th { color: var(--foam); font-weight: 600; }
+.recent tr.win td { color: var(--brass); }
+.recent .seats-col { white-space: normal; min-width: 140px; }
+.record .quiet { margin-top: 10px; border-radius: 6px; padding: 8px 14px; border: 1px solid var(--edge); background: transparent; color: var(--foam); }
+
+/* ---------- 연출. 움직임 줄이기에서는 맨 아래에서 끈다 */
+/* 판 끝에 쓸려 나가는 옛 묶음 (motion.js sweepAway 가 복사본을 띄운다) */
+.played.ghost { position: fixed; margin: 0; z-index: 5; pointer-events: none; }
+/* 반란 깃발 */
+.banner { position: fixed; left: 50%; top: 40%; z-index: 10; max-width: calc(100vw - 32px); padding: 14px 24px;
+  border-radius: 10px; background: var(--flag); color: var(--sail); box-shadow: 0 0 0 3px var(--brass), 0 10px 30px rgb(0 0 0 / 0.45);
+  font-size: clamp(19px, 5vw, 28px); font-weight: 800; text-align: center; pointer-events: none;
+  transform: translate(-50%, -50%); animation: hoist 1.8s ease-out forwards; }
+@keyframes hoist {
+  0% { opacity: 0; transform: translate(-50%, -10%) scale(0.8); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
+  24% { transform: translate(-50%, -50%) rotate(-2deg); }
+  34% { transform: translate(-50%, -50%) rotate(2deg); }
+  44%, 82% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-50%, -70%); }
+}
+/* 대반란: 자리판이 한 번 뒤집힌다 */
+.seats.flip { animation: capsize 700ms ease-in-out; }
+@keyframes capsize { 0%, 100% { transform: none; } 50% { transform: perspective(600px) rotateX(90deg); } }
+
 @media (max-width: 760px), (max-height: 520px) {
   .table { gap: 8px; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
       max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
@@ -224,4 +257,8 @@ dialog h3 { font-size: 14px; color: var(--foam); margin: 14px 0 4px; }
 @media (max-height: 520px) and (orientation: landscape) and (max-width: 700px) { #round { display: none; } }
 /* 터치 기기에는 키보드 안내를 숨긴다 */
 @media (hover: none) { kbd { display: none; } }
-@media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; }
+  .banner, .seats.flip { animation: none; }
+  .played.ghost { display: none; }
+}

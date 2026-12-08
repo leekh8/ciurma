@@ -3,11 +3,15 @@
 
 import { Table, seatsHtml, topHtml, handHtml, promptText, rankingHtml, legendHtml, selectionOk, cardHtml, esc } from './view.js';
 import { NetTable } from './net.js';
-import { PHASE } from '../src/game.js';
+import { PHASE, cleanLevel, LEVEL_NAME } from '../src/game.js';
+import { loadRecord, saveGame, clearRecord, gameFromView, summarize, recordHtml } from './record.js';
+import { diffTable, flyIn, sweepAway, revoltBanner } from './motion.js';
 
 const $ = (s) => document.querySelector(s);
 let table = null;
 let online = false;
+let snap = null;       // 연출: 지난번 그린 가운데, 반란 (diffTable)
+let motionFor = null;  // snap 을 만든 table. 새 게임이면 처음부터
 
 $('#legend').innerHTML = legendHtml();
 $('#crew').innerHTML = [1, 7, 12, 13].map((rank) => cardHtml({ id: 0, rank }, { button: false })).join('');
@@ -23,6 +27,45 @@ function put(el, html) {
 // 링크로 들어왔으면 방 코드를 채운다 (?room=ABCDE)
 const linkCode = new URLSearchParams(location.search).get('room');
 if (linkCode) $('#setup').code.value = linkCode.toUpperCase().slice(0, 5);
+
+// 사생활 보호 모드 등에서는 localStorage 를 부르기만 해도 예외가 난다. 그때는 전적 없이 한다
+const store = (() => { try { return globalThis.localStorage || null; } catch { return null; } })();
+
+function drawRecord() {
+  const s = summarize(loadRecord(store).games);
+  $('#tally').textContent = s.count ? `${s.count}게임, 1등 ${s.wins}회` : '';
+  $('#stats').innerHTML = recordHtml(s);
+  $('#wipe').hidden = s.count === 0;
+}
+drawRecord();
+$('#wipe').addEventListener('click', () => {
+  if (!confirm('이 기기에 저장한 전적을 모두 지울까요?')) return;
+  clearRecord(store);
+  drawRecord();
+});
+
+/** 게임이 끝나면 한 번 저장한다. 온라인은 서버가 붙인 게임 이름으로 다시 붙어도 한 번만 */
+function recordEnd(v) {
+  if (table.recorded) return;
+  table.recorded = true;
+  let meta;
+  if (online) {
+    const r = table.room || {};
+    const id = typeof r.gid === 'string' && /^[0-9a-f]{16}$/.test(r.gid)
+      ? `on:${r.gid}` : `on:${String(r.code || '').slice(0, 5)}:${v.ranking.map((x) => x.score).join('-')}`;
+    meta = { id, level: cleanLevel(r.level), online: true };
+  } else {
+    meta = { id: table.recordId, level: table.level, online: false };
+  }
+  saveGame(store, gameFromView(v, meta));
+  drawRecord();
+}
+
+function randomId() {
+  const b = new Uint8Array(8);
+  crypto.getRandomValues(b);
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
 
 let savedRoom = null;
 try { savedRoom = JSON.parse(localStorage.getItem('ciurma.room') || 'null'); } catch { /* */ }
@@ -59,10 +102,12 @@ $('#setup').addEventListener('submit', (e) => {
     count: Number(f.count.value),
     rounds: Number(f.rounds.value),
     strip: f.strip.checked,
+    level: cleanLevel(f.level.value),
   };
   if (mode === 'solo') {
     online = false;
     table = new Table({ ...o, delay: Number(f.delay.value), onChange: draw });
+    table.recordId = `solo:${randomId()}`;
     show('table');
     draw();
     $('#prompt').focus();
@@ -123,6 +168,7 @@ $('#exit').addEventListener('click', () => {
   if (!confirm(online ? '방에서 나갈까요?' : '게임을 그만둘까요?')) return;
   if (online) return leaveRoom();
   table = null;
+  drawRecord();
   show('start');
 });
 
@@ -146,6 +192,7 @@ $('#result').addEventListener('click', (e) => {
     $('#result').close();
     if (online) leaveRoom();
     else { table = null; show('start'); }
+    drawRecord();
     $('#setup button[value="solo"]').focus();
   }
 });
@@ -202,7 +249,8 @@ function drawLobby() {
     `<li>${esc(p.name)}${p.id === r.host ? ' <small>방장</small>' : ''}${p.id === table.me ? ' <small>나</small>' : ''}`
     + `${p.online ? '' : ' <small>끊김</small>'}</li>`).join('')
     + (bots > 0 ? `<li class="calm">봇 ${bots}명이 채움</li>` : '');
-  $('#lobby-info').textContent = `${r.count}명, ${r.rounds}라운드${r.strip && r.count <= 5 ? ', 약한 카드 빼기' : ''}`;
+  $('#lobby-info').textContent = `${r.count}명, ${r.rounds}라운드${r.strip && r.count <= 5 ? ', 약한 카드 빼기' : ''}`
+    + (bots > 0 ? `, 봇 ${LEVEL_NAME[cleanLevel(r.level)]}` : '');
   const host = r.host === table.me;
   $('#begin').hidden = !host;
   $('#lobby-info').textContent += host ? '' : '. 방장이 시작하기를 기다리는 중';
@@ -230,7 +278,30 @@ function draw() {
       $(`#seats li[data-id="${p.id}"]`)?.classList.add('off');
     }
   }
+  // 연출: 가운데가 바뀌기 전에 출발 자리(내 손패, 낸 사람 자리)와 옛 묶음을 잡아 둔다
+  if (motionFor !== table) { motionFor = table; snap = null; }
+  const ev = diffTable(snap, v);
+  snap = ev.next;
+  const from = new Map();
+  if (ev.play && ev.play.by === v.me) {
+    for (const b of $('#hand').querySelectorAll('button.card')) from.set(Number(b.dataset.id), b.getBoundingClientRect());
+  }
+  if (ev.clear) sweepAway($('#top .played'));
   put($('#top'), topHtml(v));
+  if (ev.play) {
+    const seat = [...$('#seats').children].find((li) => li.dataset.id === ev.play.by);
+    const seatBox = seat ? seat.getBoundingClientRect() : null;
+    flyIn([...$('#top').querySelectorAll('.played .card')], (el, i) => from.get(ev.play.ids[i]) || seatBox);
+  }
+  if (ev.revolt) {
+    const who = v.seats.find((s) => s.id === ev.revolt.by);
+    const name = who ? who.name : '';
+    revoltBanner($('#table'), ev.revolt.flip ? `${name} 대반란! 자리가 뒤집혔다` : `${name} 반란! 이번 라운드 세금 없음`);
+    if (ev.revolt.flip) {
+      $('#seats').classList.add('flip');
+      setTimeout(() => $('#seats').classList.remove('flip'), 800);
+    }
+  }
   put($('#prompt'), esc(promptText(v, table.selected)));
   $('#error').textContent = table.error;
   // 다시 그리면 단추가 새로 생겨 키보드 초점이 사라진다. 같은 카드나 같은 단추로 돌려놓는다
@@ -257,6 +328,7 @@ function draw() {
   const ended = v.phase === PHASE.ROUND_END || v.phase === PHASE.GAME_END;
   // 온라인에서는 다른 사람이 「다음 라운드」를 누를 수 있다. 그러면 창을 닫는다
   if (!ended && dlg.open) dlg.close();
+  if (v.phase === PHASE.GAME_END) recordEnd(v);
   if (ended && !dlg.open) {
     const end = v.phase === PHASE.GAME_END;
     const order = v.seats.slice().sort((a, b) => a.place - b.place)
